@@ -1,4 +1,47 @@
+Cannoli 5R Mini License
+
+The MIT License below, with the Commons Clause condition and a credit condition.
+You may use, copy, change and share this software. You may not sell it.
+
+------------------------------------------------------------------------------
+Credit condition
+------------------------------------------------------------------------------
+
+Anyone who shares this software or a work made from it, as source or as a
+built firmware image, or uses it in a product or service that others receive,
+must credit Cannoli 5R Mini and link to the original repository,
+https://github.com/salmancuso/Cannoli-5R-Mini, where the people who receive it
+can see it (for example the README, the download page or the documentation).
+This condition applies together with the license and the Commons Clause below.
+
+------------------------------------------------------------------------------
+"Commons Clause" License Condition v1.0
+------------------------------------------------------------------------------
+
+The Software is provided to you by the Licensor under the License, as defined
+below, subject to the following condition.
+
+Without limiting other conditions in the License, the grant of rights under the
+License will not include, and the License does not grant to you, the right to
+Sell the Software.
+
+For purposes of the foregoing, "Sell" means practicing any or all of the rights
+granted to you under the License to provide to third parties, for a fee or
+other consideration (including without limitation fees for hosting or
+consulting/ support services related to the Software), a product or service
+whose value derives, entirely or substantially, from the functionality of the
+Software. Any license notice or attribution required by the License must also
+include this Commons Clause License Condition notice.
+
+Software: Cannoli 5R Mini
+
+License: MIT
+
+Licensor: Sal Mancuso
+
+------------------------------------------------------------------------------
 MIT License
+------------------------------------------------------------------------------
 
 Copyright (c) 2026 Sal Mancuso
 
@@ -19,3 +62,13 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+------------------------------------------------------------------------------
+Third-party code
+------------------------------------------------------------------------------
+
+Code we did not write keeps its own license and copyright notices. Parts taken
+from Open UV-5R Mini (https://github.com/MegaTheLEGEND/Open-UV5R-Mini) remain
+under its MIT + Commons Clause + credit license, Copyright (c) 2026
+MegaTheLEGEND and the Open UV-5R Mini contributors, and anyone sharing this
+software must also credit Open UV-5R Mini and link to that repository.

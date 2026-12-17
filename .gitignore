@@ -1,0 +1,8 @@
+# Local session notes; never push to GitHub
+handoff.md
+
+# Cloned reference firmware repos; read-only, never push
+reference/
+
+# macOS clutter
+.DS_Store
