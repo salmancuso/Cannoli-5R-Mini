@@ -4,5 +4,8 @@ handoff.md
 # Cloned reference firmware repos; read-only, never push
 reference/
 
+# Personal CHIRP radio images; keep off GitHub
+backups/
+
 # macOS clutter
 .DS_Store
