@@ -1,11 +1,31 @@
+# ---- Cannoli 5R Mini (local only) ----
+
 # Local session notes; never push to GitHub
 handoff.md
 
 # Cloned reference firmware repos; read-only, never push
 reference/
 
-# Personal CHIRP radio images; keep off GitHub
+# Personal CHIRP radio images and firmware builds; keep off GitHub
 backups/
 
 # macOS clutter
 .DS_Store
+
+# ---- From Open UV-5R Mini v1.0.26 ----
+
+# Stock Baofeng firmware and anything derived from it stays local (copyright).
+firmware/
+*.ufw
+*.bin
+*.dis
+__pycache__/
+build/
+
+# local: the desktop app's settings, and the preview's contact sheet (tests/ui_preview.py)
+.claude/
+docs/screenshots/_sheet.png
+
+# local: stock files unpacked by hand into -o/, and a zipped build tree
+-o/
+build.zip

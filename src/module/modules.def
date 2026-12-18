@@ -1,0 +1,290 @@
+# The interface between the system and the app modules, and where each module goes (docs/PATCH-UPDATE.md).
+# tools/mkapi.py reads this and makes api.S, api.ld, vars.ld, modules.mk, image.ld and modules.h in this folder.
+#
+# fn and var lines are numbered by position: ADD NEW ONES AT THE END of their kind, never move or remove one. A module
+# runs on any system with the same major and at least as many functions as it was built with. Raise major when a
+# function's arguments or a shared struct (Vfo_t, AppDef_t, Channel_t, BtLeStats_t and so on) change.
+major 1
+
+# functions the modules may call
+fn memcpy
+fn memset
+fn APPS_FormatMhz
+fn APPS_PutInt
+fn APP_AprsConf
+fn APP_Channel
+fn APP_ChannelMode
+fn APP_ChannelName
+fn APP_CopySave
+fn APP_Heard
+fn APP_HeardClear
+fn APP_HoldSaves
+fn APP_OwnSide
+fn APP_SetAprsConf
+fn APP_SetChannelMode
+fn APP_Side
+fn APP_Step
+fn APP_TuneChannel
+fn APP_TuneFreq
+fn APP_TxRefused
+fn APP_Vfo
+fn AX25_BuildUi
+fn AX25_ParseCall
+fn AX25_ToText
+fn BATTERY_Millivolts
+fn BATTERY_Percent
+fn BATTERY_Raw
+fn BK4819_CssScanRead
+fn BK4819_CssScanStart
+fn BK4819_GetRSSI
+fn BK4819_ReadRegister
+fn BK4819_WriteRegister
+fn BTPAIR_Enter
+fn BTPAIR_Key
+fn BTPAIR_Leave
+fn BTPAIR_Tick
+fn BT_Backend
+fn BT_Caps
+fn BT_GetAddress
+fn BT_Init
+fn BT_IsAvailable
+fn BT_IsConnected
+fn BT_LeAdvStart
+fn BT_LeAdvStop
+fn BT_LePoll
+fn BT_LeScanStart
+fn BT_LeScanStop
+fn BT_Send
+fn CALIB_Present
+fn CHANNEL_Load
+fn CHANNEL_Next
+fn CRASH_Restarted
+fn CRASH_Safe
+fn FLASH_Read
+fn FSKRX_Poll
+fn FSKRX_Start
+fn FSKRX_Stat
+fn FSKRX_Stop
+fn MON_BtReceive
+fn MON_Event
+fn MON_Line
+fn MORSE_DecReset
+fn MORSE_DecTick
+fn MORSE_DecWpm
+fn MORSE_SendStart
+fn MORSE_SendTick
+fn PROGRAM_BtReceive
+fn PROGRAM_PollBt
+fn RADIO_Apply
+fn RADIO_Beep
+fn RADIO_CwKey
+fn RADIO_EndTx
+fn RADIO_ProbeBegin
+fn RADIO_ProbeEnd
+fn RADIO_ProbeLevel
+fn RADIO_ProbeListen
+fn RADIO_ProbeRssi
+fn RADIO_Rssi
+fn RADIO_SendAfsk
+fn RADIO_StartTx
+fn RADIO_State
+fn RADIO_TxRefusal
+fn RADIO_TxTone
+fn RADIO_TxToneOff
+fn RADIO_TxToneSilence
+fn SCRATCH_Get
+fn ST7735S_FillRect
+fn SYSTEM_DelayMs
+fn SYSTEM_DelayUs
+fn SYSTEM_Ms
+fn SYSTEM_Raw
+fn SYSTEM_TicksPerSec
+fn SYSTEM_WatchdogClear
+fn TEXT_End
+fn TEXT_Key
+fn TEXT_Line
+fn TEXT_ModeName
+fn TEXT_Start
+fn TONE_Format
+fn TONE_FromCtcss
+fn TONE_FromDcsWord
+fn TONE_Kind
+fn TXLOCK_Mode
+fn TXLOCK_ModeName
+fn TXLOCK_Region
+fn TXLOCK_RegionName
+fn UI_FormatDec
+fn UI_FormatFreq
+fn UI_FormatHex
+fn UI_GameCell
+fn UI_GameFrame
+fn UI_GameScore
+fn UI_InfoDraw
+fn UI_MenuDraw
+fn UI_MeterDraw
+fn UI_PrintPadded
+fn UI_PrintString
+fn UI_SpectrumBar
+fn UI_SpectrumFrame
+fn UI_SpectrumPeak
+fn UI_TitleBar
+fn UI_TitleRight
+fn VERSION_Build
+fn RADIO_StepAt
+fn RADIO_StepN
+fn FSKRX_Inverted
+fn FSKRX_Raw
+fn FSKRX_SetSync
+fn BTLE_Reports
+fn ST7735S_SetWindow
+fn ST7735S_PushPixel
+fn ST7735S_End
+fn APP_TimerSet
+fn EXTFLASH_Read
+fn EXTFLASH_Program
+fn BK4819_TakeFlags
+fn BT_AclSend
+fn NAME_Set
+fn STORE_Put
+fn ll_hci_create_conn
+fn ll_hci_create_conn_cancel
+fn ll_hci_disconnect
+fn le_hci_send_acl_packet
+fn malloc=APP_Malloc
+fn APP_Notify
+fn APP_Background
+fn BT_Raw
+fn free
+fn CRYPT_Sha256
+fn CRYPT_Hmac
+fn CRYPT_EdKey
+fn CRYPT_EdSign
+fn CRYPT_EdCheck
+fn CRYPT_X25519
+fn CRYPT_Seal
+fn CRYPT_Open
+fn FMRX_Open
+fn FMRX_Close
+fn FMRX_Tune
+fn FMRX_Rssi
+fn FMRX_SetVolume
+fn FMRX_BeepPrepare
+fn FMRX_Tap
+fn WIRE_Start
+fn WIRE_Stop
+fn WIRE_On
+fn WIRE_Count
+fn WIRE_Filled
+fn FMRX_PcmStart
+fn FMRX_PcmPut
+fn FMRX_PcmQueued
+fn FMRX_PcmStop
+fn APP_ModeSay
+fn RADIO_Carrier
+fn AUDIO_Start
+fn AUDIO_Stop
+fn AUDIO_On
+fn MODULES_Head
+fn MODULES_Row
+fn SCAN_Active
+fn SHELF_Free
+fn TASKS_Mem
+fn TASKS_Go
+fn APP_FmKhz
+fn APP_FmVolume
+fn APP_SetFm
+fn BCAST_ClockCheck
+fn FMDIAG_Last
+fn FMDIAG_Live
+fn FMDIAG_Open
+fn FMRX_Stereo
+fn FMRX_ToneFill
+fn FMRX_TooFast
+fn RDS_CallSign
+fn RDS_Info
+fn RDS_Poll
+fn RDS_PtyName
+fn SYSTEM_SetTicksPerSec
+fn UI_FmDraw
+fn UI_RdsDraw
+fn FMTX_Close
+fn FMTX_Key
+fn FMTX_Open
+fn FMTX_RateHz
+fn FMTX_Second
+fn FMTX_SetAudio
+fn FMTX_SetPower
+fn FMTX_Tune
+
+# the optional features (module/feature.h): tables an app asks for by id and revision
+fn SYS_Feature
+
+# TIMER's clocks as the system keeps them while the app is closed (app/apps.h)
+fn APP_TimerGet
+
+# the receive frequency as the system tunes it (REG_38/39 only), for apps that tune the chip themselves
+fn BK4819_SetFrequency
+
+# any two pitches on the channel while the app transmits (radio/radio.h)
+fn RADIO_TxPitch
+
+# variables the modules may use, with the room kept for each (bytes)
+var gAppTickMs 4
+var gAppsUptimeMs 4
+var gAppsTune 4
+var gAppsChannel 4
+var gAppsFlashOk 4
+var gVfo 64
+var gMonBt 4
+var gMorseSource 4
+var gMorseToneLevel 4
+var gBtLe 192
+var gMonApp 4
+var gTextActive 4
+var gFindHub 64
+var gBtRaw 24
+var gRadioName 16
+var gAppMode 4
+var gAppModeIdx 4
+var gSystemIdle 4
+
+
+
+# the modules (new ones at the end, so the others keep their places): file in src/app, id (kept for ever: the menu order and the name
+# the system calls it by), flash units of 2 KB (1, or an even number), RAM, AppDef, menu, version, more sources. RAM: bytes of its own, kept while
+# the radio is on; 0 = the shared area (cleared when the app opens), for apps with nothing to keep.
+# Version: raise it with every change people should get (1.0, 1.1, ... 1.10; at most 255.255). The radio and the Apps page show it and offer
+# an update when the site has a higher one. tools/mkapi.py says which app's source changed under the same number.
+#      name      id units   ram   def        menu   ver  more sources
+# ids: 39 at most (BUTTON MAP keeps them in 6 bits, app.c KA_APP0). 30 to 39 and from 64 on are those of the external flash's apps.
+# 9 BREAKOUT, 10 CW BEACON, 22 ANTENNA, 25 DODGE, 26 REFLEX and 29 AES TEXT were here once and are apps of the external flash now
+# (github.com/MegaTheLEGEND/UV-5R-Mini-Apps): don't use their numbers again.
+# gap: units and RAM left free, so that what follows keeps its place (an app stays where a radio has it).
+# 0x01E56000 to 0x01E5A000 is the run slot (map.h): nothing goes there.
+module weather    1 1      0     WEATHER    radio  1.1  -
+module heard      2 1      0     HEARD      radio  1.0  -
+gap 0 192    # was SPECTRUM (id 3): an app of the apps repo now
+gap 0 256    # was METER (id 4): an app of the apps repo now
+gap 0 0    # was CHANNELS (id 5): an app of the apps repo now
+module fmradio   0 4    512   FM         radio  2.0  -    # FM RADIO: part of the system until 1.0.21; in APRS's place (id 6, an app of the apps repo now)
+gap 0 1152   # the rest of APRS's place
+gap 0 160    # was SUBGHZ (id 7): an app of the apps repo now
+gap 0 320    # was MORSE (id 8): an app of the apps repo now
+gap 0 0    # was HAMREF (id 24): an app of the apps repo now
+gap 0 64     # was BREAKOUT's RAM; HAM REF has its place (it had one that is in the run slot now)
+gap 0 256    # was CW BEACON: free
+gap 0 224    # was FCOPY (id 11): an app of the apps repo now
+gap 0 0    # was SNAKE (id 12): an app of the apps repo now
+gap 0 0    # was BTSCAN (id 13): an app of the apps repo now
+gap 0 96    # was BTBEACON (id 14): an app of the apps repo now
+gap 0 384    # was BTSERIAL (id 15): an app of the apps repo now
+gap 0 96    # was BTCHIRP (id 16): an app of the apps repo now
+gap 0 0    # was BTINFO (id 17): an app of the apps repo now
+module sysinfo   18 1      0     SYSINFO    hidden 1.2  -
+gap 0 0    # was WATERFALL (id 19): an app of the apps repo now
+gap 0 0    # was FREQLIST (id 20): an app of the apps repo now
+gap 0 0    # was MARINE (id 21): an app of the apps repo now
+gap 0 0      # was ANTENNA: free
+gap 0 64    # was TIMER (id 23): an app of the apps repo now
+gap 0 0    # was TEXT (id 28): an app of the apps repo now
+module taskman  40 2      0     TASKS      hidden 1.0  -    # in FINDHUB's place (id 27, an app of the apps repo now); was part of the system until 1.0.19
