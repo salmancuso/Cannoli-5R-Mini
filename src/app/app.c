@@ -376,7 +376,7 @@ static void mode_load(void)
 	{
 		uint8_t v[2];
 		EXTFLASH_Read(MODE_REC + 25u, v, sizeof v);
-		s_one = v[1] == 'V' && v[0] == 1u;
+		s_one = !(v[1] == 'V' && v[0] == 0u);   /* Cannoli (D7): single view unless dual was saved; was v[1] == 'V' && v[0] == 1u */
 		EXTFLASH_Read(MODE_REC + 27u, v, sizeof v);
 		s_skip_time = v[1] == 'T' && v[0] <= 3u ? v[0] : 0u;
 	}
@@ -2741,7 +2741,7 @@ static void draw_about(void)
 {
 	ST7735S_FillRect(0, 0, 128, 128, COLOR_BG);
 	UI_TitleBar("ABOUT", 0);
-	UI_PrintString(FW_NAME, 22, 20, COLOR_ACCENT, COLOR_BG, 1);
+	UI_PrintString(FW_NAME, 19, 20, COLOR_ACCENT, COLOR_BG, 1);   /* Cannoli: x 22 -> 19, centers the 15-char name */
 	UI_PrintString("VERSION", 4, 38, COLOR_DIM, COLOR_BG, 1);
 	UI_PrintString(VERSION_Show(), 58, 38, COLOR_TEXT, COLOR_BG, 1);
 	UI_PrintString("BUILD", 4, 52, COLOR_DIM, COLOR_BG, 1);
