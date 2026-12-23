@@ -96,6 +96,23 @@ Proposal: **hold the flashlight key for 3 seconds.** At 0.5 s the key help page 
 
 Battery: SYSTEM > BATTERY gains **TIME LEFT** next to ICON, PERCENT and VOLTS (spec smarter battery meter). CHANGE.
 
+## Splash screen (NEW, Sal's idea, 2026-12-23)
+
+At power-on: a cannoli picture with the words **CANNOLI RADIO OS**, and one line underneath that the owner picks.
+
+| DISPLAY > SPLASH LINE | Shows |
+| --- | --- |
+| CALL SIGN | the owner's call sign (from TRANSMIT > CALL SIGN; falls back to BATTERY until one is entered) |
+| BATTERY | volts and percent |
+| NONE | nothing |
+
+What upstream gives us: a 128 x 128 power-on picture in the external flash (0x0C0000, 32 KB), shown for 1.5 s at power-on, uploadable from the web tools (`src/app/app.c` `splash()`). Two ways to get the cannoli there:
+
+- **A: the firmware draws it** from a few simple shapes plus the text. Small, always there, no upload needed. Owners can still upload their own picture to replace it.
+- **B: ship a cannoli picture** that the phone/computer app writes into the picture area; the firmware only adds the text line on top.
+
+Proposal: A, so every Cannoli radio shows it out of the box; an uploaded picture still wins if present. The artwork is our own drawing. Open: should the splash say CANNOLI RADIO OS while ABOUT says CANNOLI 5R MINI, or one name everywhere?
+
 ## Menu tree
 
 Upstream's sections: CHANNEL, SCAN, TRANSMIT, APPS, BLUETOOTH, SYSTEM, ABOUT. Cannoli keeps the item-number scheme (numbers run on across sections, type a number to jump).
