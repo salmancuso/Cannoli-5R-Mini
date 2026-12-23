@@ -113,6 +113,17 @@ What upstream gives us: a 128 x 128 power-on picture in the external flash (0x0C
 
 Proposal: A, so every Cannoli radio shows it out of the box; an uploaded picture still wins if present. The artwork is our own drawing. Open: should the splash say CANNOLI RADIO OS while ABOUT says CANNOLI 5R MINI, or one name everywhere?
 
+## Readability (requirement, Sal, 2026-12-23)
+
+Goal: **every screen readable at arm's length without reading glasses.** On Guinea Pig, upstream's single view still uses small text and leaves much of the screen empty.
+
+Directions to explore before finalizing any screen:
+
+- Single view uses the room it has: channel name and frequency drawn large (2x or more), fewer small tags.
+- A high-contrast theme option (bright text on black, no dim grays for anything important).
+- A larger, bolder font for menus (upstream already supports uploadable fonts, e.g. `assets/fonts/ui-plus-9x12`).
+- Mock up each screen on the computer first with upstream's preview tool (`python tests/ui_preview.py` draws the firmware's own screens on a PC), so looks can be judged without flashing.
+
 ## Menu tree
 
 Upstream's sections: CHANNEL, SCAN, TRANSMIT, APPS, BLUETOOTH, SYSTEM, ABOUT. Cannoli keeps the item-number scheme (numbers run on across sections, type a number to jump).
