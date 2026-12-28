@@ -124,6 +124,19 @@ Directions to explore before finalizing any screen:
 - A larger, bolder font for menus (upstream already supports uploadable fonts, e.g. `assets/fonts/ui-plus-9x12`).
 - Mock up each screen on the computer first with upstream's preview tool (`python tests/ui_preview.py` draws the firmware's own screens on a PC), so looks can be judged without flashing.
 
+## Screen guide decisions (Sal, 2026-12-28)
+
+From `docs/mockups/screen-guide-v1.pdf`:
+
+| Topic | Decision |
+| --- | --- |
+| Long channel names (more than 7 characters at the big size) | New setting DISPLAY > NAME SCROLL: OFF, SLOW, MEDIUM, FAST. OFF shows the first 7 characters (proposal; full name still in the channel menu). |
+| Priority banner | Accepted: banner on screen, MENU jumps to the priority channel, EXIT clears it |
+| Find Me, starting a buddy's beacon | Hold PTT for **5 seconds** (was 3) |
+| Find Me, "I'M OK" on your own radio | Hold `=` for **3 seconds** (proposal for "a few seconds") to say you're OK and stop the beacon. The screen says how: `I'M OK: HOLD = 3 SEC`, with a countdown while held, so nobody has to guess. |
+| Splash screen | Mockup approved (`docs/mockups/splash-screen.png`): cannoli, CANNOLI, RADIO OS, bottom line per SPLASH LINE |
+| Banks | 24 named banks (upstream MMZ1 table, Codeplug Studio compatible); FINDS uses one; ALL is virtual |
+
 ## Menu tree
 
 Upstream's sections: CHANNEL, SCAN, TRANSMIT, APPS, BLUETOOTH, SYSTEM, ABOUT. Cannoli keeps the item-number scheme (numbers run on across sections, type a number to jump).
@@ -137,7 +150,7 @@ Upstream's sections: CHANNEL, SCAN, TRANSMIT, APPS, BLUETOOTH, SYSTEM, ABOUT. Ca
 | **ALERTS** | NOAA SAME (ON/OFF), COUNTIES (from the phone or typed codes), HISTORY, ALERT JUMPS (always on for NOAA, per spec) | NEW |
 | **MODES** | CW (speed, tone, keyer), APRS TNC (on/off, Bluetooth KISS), WINLINK (same TNC) | NEW |
 | **FIND & SAFETY** | FOX BEACON (interval, sound, power steps, counter), FOX HUNT settings, ARTS (on/off, find-me, locate code, dead-man timer and its warning), EMERGENCY CHANNEL | NEW |
-| **DISPLAY** | VIEW (SINGLE, DUAL), WATCH MODE (from SCAN), INFO PANEL (tone, note, both), SHOW A AS / SHOW B AS, BATTERY, BACKLIGHT, BRIGHTNESS | NEW (gathers upstream items) |
+| **DISPLAY** | VIEW (SINGLE, DUAL), WATCH MODE (from SCAN), INFO PANEL (tone, note, both), NAME SCROLL (OFF, SLOW, MEDIUM, FAST), SPLASH LINE (CALL SIGN, BATTERY, NONE), SHOW A AS / SHOW B AS, BATTERY, BACKLIGHT, BRIGHTNESS | NEW (gathers upstream items) |
 | **APPS** | upstream | KEEP |
 | **BLUETOOTH** | upstream | KEEP |
 | **SYSTEM** | upstream items not moved above | KEEP |
