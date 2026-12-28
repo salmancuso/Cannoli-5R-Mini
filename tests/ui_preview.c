@@ -193,6 +193,41 @@ int main(int argc, char **argv)
 			snprintf(path, sizeof path, "%s/%s.ppm", dir, C[i].file);
 			dump(path);
 		}
+		{
+			/* Cannoli: starting and stopping transmit draws only what changes, and ends up as a full draw would */
+			static uint16_t part[LCD_HEIGHT][LCD_WIDTH];
+			UiMain_t idle, tx;
+			unsigned start, stop;
+			memset(&idle, 0, sizeof idle);
+			side(&idle.side[0], 14739000u, "", UI_TONE_CTCSS, "151.4");
+			strcpy(idle.side[0].name, "W6PIY");
+			strcpy(idle.side[0].bank, "LOCAL RPT");
+			strcpy(idle.side[0].tone_tx, "151.4");
+			idle.side[0].tone_mode = UI_TMODE_TONE;
+			idle.side[0].ch = 5; idle.side[0].shift = 1; idle.side[0].offset = 60000u;
+			idle.side[0].high_power = true; idle.side[0].squelch = 2;
+			idle.single = true; idle.battery = 3; idle.bottom_color = COLOR_DIM;
+			tx = idle;
+			tx.side[0].state = UI_STATE_TX;
+			tx.side[0].meter = 7;
+			strcpy(tx.bottom, "TX 0:01");
+			tx.bottom_color = COLOR_TX;
+			UI_MainDraw(&idle, true);
+			drawn = 0;
+			UI_MainDraw(&tx, false);
+			start = drawn;
+			memcpy(part, fb, sizeof fb);
+			UI_MainDraw(&tx, true);
+			if (memcmp(part, fb, sizeof fb)) { printf("cannoli: TX start differs from a full draw\n"); bad++; }
+			drawn = 0;
+			UI_MainDraw(&idle, false);
+			stop = drawn;
+			memcpy(part, fb, sizeof fb);
+			UI_MainDraw(&idle, true);
+			if (memcmp(part, fb, sizeof fb)) { printf("cannoli: TX stop differs from a full draw\n"); bad++; }
+			printf("cannoli TX redraw in pixels: start %u, stop %u (the whole screen is %u)\n", start, stop,
+			       (unsigned)(LCD_WIDTH * LCD_HEIGHT));
+		}
 	}
 	{
 		/* channel mode with names (DISPLAY: NAME), as app.c side_view fills it: the name large, number and frequency small */

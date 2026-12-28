@@ -5794,7 +5794,10 @@ void APP_Tick(void)
 		/* each PTT transmits on its own side (A wins if both), without changing the selection: the other side is
 		 * swapped in for the transmission and swapped back when it ends (s_tx_swapped). Only A/B changes the
 		 * selected side (Sean, 2026-11-24: PTT-B used to make B the selected side, and PTT-A sent on B then). */
-		uint8_t want = s_ptt_here ? s_active : ptt_a ? 0u : 1u;
+		/* Cannoli: in single view either PTT transmits on the one channel shown (spec; Sal, 2026-12-28: PTT-A on a
+		 * memory channel switched to side A's VFO) */
+		bool one = s_one && !gStock.raw[SET_DUAL_WATCH];
+		uint8_t want = s_ptt_here || one ? s_active : ptt_a ? 0u : 1u;
 		if (s_active != want) {
 			side_switch();
 			s_tx_swapped = !s_tx_swapped;

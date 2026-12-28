@@ -589,18 +589,21 @@ static void draw_cannoli(const UiMain_t *v, bool full)
 	bool vfo = s->ch == 0, typing = v->entry[0] != 0, tx = s->state == UI_STATE_TX;
 	char b[16], c[16];
 
-	/* status bar: upstream's, or red with ON THE AIR while transmitting (the battery stays) */
+	/* status bar: upstream's, or red with ON THE AIR while transmitting (the battery stays). Only the bar is drawn
+	 * again when transmitting starts or stops, not the whole screen (Sal, 2026-12-28: a full redraw took about half a
+	 * second before ON THE AIR showed). */
+	bool was_tx = !full && o->state == UI_STATE_TX;
 	if (tx) {
 		if (full)
 			ST7735S_FillRect(0, 0, LCD_WIDTH, BAR_H, COLOR_BAR);
-		if (full || !(o->state == UI_STATE_TX)) {
+		if (full || !was_tx) {
 			ST7735S_FillRect(0, 0, 102, BAR_H, COLOR_TX);
 			UI_PrintString("ON THE AIR", 3, 2, COLOR_TEXT, COLOR_TX, 1);
 		}
-		if (full || v->battery != s_shown.battery || differ(v->battery_text, s_shown.battery_text))
+		if (full || !was_tx || v->battery != s_shown.battery || differ(v->battery_text, s_shown.battery_text))
 			draw_battery(v);
 	} else
-		draw_status(v, full);
+		draw_status(v, full || was_tx);      /* back from transmitting: upstream's bar from scratch */
 
 	/* bank line */
 	if (full || vfo != (o->ch == 0) || !same_text(s->bank, o->bank) || !same_text(s->label, o->label)) {
@@ -706,9 +709,7 @@ void UI_MainDraw(const UiMain_t *v, bool full)
 	/* Cannoli: the single view is drawn large (draw_cannoli), except while scanning */
 	bool cannoli = v->single && !scan_panel(v, v->active);
 	if (cannoli) {
-		const UiSide_t *s = &v->side[v->active];
-		if (!s_cannoli_shown || v->active != s_shown.active
-		    || (s->state == UI_STATE_TX) != (s_shown.side[s_shown.active].state == UI_STATE_TX))
+		if (!s_cannoli_shown || v->active != s_shown.active)   /* transmitting no longer redraws it all */
 			full = true;
 		if (full)
 			ST7735S_FillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BG);
