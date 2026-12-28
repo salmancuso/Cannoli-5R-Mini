@@ -71,6 +71,7 @@
 #include "driver/extflash.h"
 #include "store/name.h"
 #include "ui/userfont.h"
+#include "ui/splash_art.h"          /* Cannoli: the cannoli on the power-on splash */
 #include "driver/gpio.h"
 #include "driver/io.h"
 #include "driver/irq.h"
@@ -4159,6 +4160,7 @@ void APP_SetFm(uint32_t khz, uint8_t vol)
 #define SPLASH_ADDR   0x0C0000u
 #define SPLASH_MIN_MS 1500u
 
+__attribute__((unused))   /* Cannoli: kept for a later DISPLAY > SPLASH "own picture" option; splash_cannoli() is used */
 static bool splash(void)
 {
 	uint8_t *const b = gScratch;         /* 8 rows a piece; only at power-on, when nothing has the scratch RAM yet
@@ -4186,6 +4188,48 @@ static bool splash(void)
 		ST7735S_End();
 		SYSTEM_WatchdogClear();
 	}
+	BACKLIGHT_Set(true);
+	return true;
+}
+
+/* Cannoli: the power-on splash (docs/mockups/splash-screen.png): our cannoli, CANNOLI, RADIO OS, and the battery on
+ * the bottom panel. Fixed colors, not the theme's, so it always looks as approved. Drawn in the dark, then the
+ * backlight on, as splash() does. The battery line is left blank if there is no reading yet. Later: DISPLAY >
+ * SPLASH LINE (CALL SIGN, BATTERY, NONE) and the option of the owner's own picture (splash()). */
+static bool splash_cannoli(void)
+{
+	const uint16_t black = RGB565(0, 0, 0), panel = RGB565(24, 28, 38);
+
+	BACKLIGHT_Set(false);
+	ST7735S_FillRect(0, 0, 128, 128, black);
+	SPLASH_DrawArt();
+	UI_PrintString("CANNOLI", 2, 58, RGB565(255, 255, 255), black, 3);      /* 7 x 18 - 3 = 123 px wide */
+	UI_PrintString("RADIO OS", 17, 83, RGB565(124, 196, 255), black, 2);    /* 8 x 12 - 2 = 94 px */
+	ST7735S_FillRect(0, 101, 128, 27, panel);
+	uint8_t t = BATTERY_Tenths();
+	if (t) {
+		char s[12];                       /* "8.1V  92%"; room for "10.0V  100%" */
+		char *p = s;
+		uint8_t pc = BATTERY_Percent();
+		if (t >= 100u)
+			*p++ = (char)('0' + t / 100u);
+		*p++ = (char)('0' + t / 10u % 10u);
+		*p++ = '.';
+		*p++ = (char)('0' + t % 10u);
+		*p++ = 'V';
+		*p++ = ' ';
+		*p++ = ' ';
+		if (pc >= 100u)
+			*p++ = '1';
+		if (pc >= 10u)
+			*p++ = (char)('0' + pc / 10u % 10u);
+		*p++ = (char)('0' + pc % 10u);
+		*p++ = '%';
+		*p = 0;
+		unsigned w = (unsigned)(p - s) * 12u - 2u;
+		UI_PrintString(s, (uint8_t)(w < 128u ? (128u - w) / 2u : 0u), 107, RGB565(0, 214, 80), panel, 2);
+	}
+	SYSTEM_WatchdogClear();
 	BACKLIGHT_Set(true);
 	return true;
 }
@@ -4565,7 +4609,7 @@ void APP_Init(void)
 #endif
 	/* The radio's own power-on picture while the beeps' audio starts (Sean, 2026-11-27; ROADMAP 4.8). After
 	 * PROGRAM_Init, which starts the LCD again (its pin check) and so cleared a picture drawn before it. */
-	bool splash_on = s_xf_ok && !CRASH_Safe() && splash();
+	bool splash_on = !CRASH_Safe() && splash_cannoli();   /* Cannoli: was s_xf_ok && !CRASH_Safe() && splash() */
 	uint32_t splash_t0 = SYSTEM_Ms();    /* held from when it shows */
 #if APP_FM_ENABLE
 	if (!CRASH_Safe())
