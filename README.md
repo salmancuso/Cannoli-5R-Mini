@@ -40,6 +40,8 @@ Not sure which one you have? On stock firmware, MENU > Radio Info shows the firm
 
 **Receive and scanning:** receive as wide as the chip allows, a waterfall screen, SSB receive on 2m and 70cm, Smart Search that fills a bank with active frequencies, NOAA SAME alerts in plain text, and smart priority watch.
 
+**Built-in listening:** read-only WEATHER, MARINE, RAILROAD (AAR channels plus end-of-train and head-of-train) and AIR lists that use none of your 999 memory channels, chosen for the US or Canada, plus a weather radio screen and FM broadcast radio with station names.
+
 **Transmit and modes:** an owner-editable TX authorization table (ships with 144-148 and 420-450 MHz), CW send and decode, automatic CW ID, DTMF macros, 1750 Hz burst, APRS and Winlink through a Bluetooth KISS TNC.
 
 **Fox hunting and safety:** fox beacon and hunter modes, ARTS with a Find Me mode, and a one-press emergency mode.
@@ -55,6 +57,8 @@ Cannoli targets the radio exactly as it comes out of the box. Every feature has 
 | DMR, C4FM, D-STAR | Proprietary AMBE voice codec, and the chip isn't built for those modulations |
 | Local P25 trunking | 700 MHz sits in the chip's 630-840 MHz receive blind spot |
 | HF receive | Needs an added receiver module |
+| AM broadcast (530-1710 kHz) | Far below what the radio chip tunes (it starts around 18 MHz), and the FM broadcast receiver is FM only |
+| Shortwave broadcast | Almost all of it is below 18 MHz, out of the radio chip's reach (same reason as HF receive) |
 | GPS | Not in the radio (a phone can supply location over Bluetooth) |
 | M17 digital voice | Receive needs a solder mod so the processor can hear the radio chip's audio |
 | Other decoding of received audio (for example P25 Phase 1 or NXDN voice, streaming received audio to a phone) | Same solder mod |

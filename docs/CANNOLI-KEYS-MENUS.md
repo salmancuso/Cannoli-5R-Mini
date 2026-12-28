@@ -137,6 +137,21 @@ From `docs/mockups/screen-guide-v1.pdf`:
 | Splash screen | Mockup approved (`docs/mockups/splash-screen.png`): cannoli, CANNOLI, RADIO OS, bottom line per SPLASH LINE |
 | Banks | 24 named banks (upstream MMZ1 table, Codeplug Studio compatible); FINDS uses one; ALL is virtual |
 
+## Built-in listening (Sal, 2026-12-28)
+
+Screens: `docs/mockups/screen-guide-v2.pdf`, pages 19 to 23.
+
+| Feature | Decision |
+| --- | --- |
+| Weather radio | A readable weather screen (hold `9`): channel, large frequency, signal meter, alert status. No live view or waterfall of the other weather channels: one receiver. MENU finds the strongest channel (audio pauses while it looks). |
+| Built-in lists | Read-only banks WEATHER, MARINE, RAILROAD, AIR, stored in the firmware, not in the 999 user memories. Shown in blue after the user's banks in the bank picker. |
+| Region | New SYSTEM > REGION: US or CANADA, picks which built-in lists apply (not the TX table). |
+| Railroad | All AAR road channels plus EOT (457.9375) and HOT (452.9375) telemetry channels; exact list to research. EOT decoding (brake pressure, motion, unit ID) is a research item: it would rely on the BK4819's built-in FSK modem, as APRS receive does. Not proven. |
+| Aircraft | AIR list in AM: 121.500 emergency, 122.750 air-to-air, 123.450 "Fingers" air-to-air chat, 122.800 / 122.900 UNICOM and MULTICOM, 123.025 helicopter. Local airport channels from the phone; Smart Search in AM on 118-137 MHz. Receive only. |
+| FM broadcast | Yes: upstream's FM receiver (64-108 MHz, RDS). Cannoli screen (hold `0`): large frequency, RDS name, stereo, presets. |
+| AM broadcast, shortwave | Not possible on this hardware (README table). |
+| Bank picker | At 2x a row fits about 10 characters, so the highlighted bank's channel count shows in the top bar, not on every row. |
+
 ## Menu tree
 
 Upstream's sections: CHANNEL, SCAN, TRANSMIT, APPS, BLUETOOTH, SYSTEM, ABOUT. Cannoli keeps the item-number scheme (numbers run on across sections, type a number to jump).
