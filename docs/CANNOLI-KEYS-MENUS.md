@@ -152,6 +152,20 @@ Screens: `docs/mockups/screen-guide-v2.pdf`, pages 19 to 23.
 | AM broadcast, shortwave | Not possible on this hardware (README table). |
 | Bank picker | At 2x a row fits about 10 characters, so the highlighted bank's channel count shows in the top bar, not on every row. |
 
+## Main screen details (Sal, 2026-12-28)
+
+Preview of the real drawing code: `docs/mockups/main-screen-preview.png`. Proposed changes: `docs/mockups/tone-and-notes-mock.png`.
+
+| Topic | Decision / proposal |
+| --- | --- |
+| Notes | A channel's note fills both panel rows (up to about 20 characters at 2x, left aligned, wrapped at a space) and replaces the TONE / CH rows. Built-in lists carry their own notes: MARINE CH 16 shows `DISTRESS &` / `CALLING`. Source for marine names and uses: USCG NAVCEN US VHF channel table (navcen.uscg.gov/us-vhf-channel-information), shortened to fit. |
+| Built-in names | Marine channels named `CH 16` (fits 3x); no tone rows on marine (receive only, no tones). Mock of the other lists: `docs/mockups/built-in-lists-mock.png`. |
+| WEATHER entries | `WX 1` to `WX 7` by the standard NOAA numbering (WX 1 = 162.550, WX 2 = 162.400, ...); note `NOAA WX` / alert status (`NO ALERTS` in green, or the alert). Canada's three channels when REGION = CANADA. |
+| RAILROAD entries | `EOT` 457.9375 (note `END OF` / `TRAIN`), `HOT` 452.9375 (`HEAD OF` / `TRAIN`), AAR road channels named by number (`AAR 07` ... `AAR 97`) with no note, since each railroad assigns them differently; local railroad names can come from the phone. Narrow (N), receive only. |
+| AIR entries | `GUARD` 121.500 (`EMERGENCY` / `ONLY`, in yellow), `FINGERS` 123.450 (`AIR-TO-AIR` / `CHAT`), `UNICOM` 122.800 (`NO-TOWER` / `AIRPORTS`), `AIR2AIR` 122.750 (`PILOT TO` / `PILOT`), `HELO` 123.025 (`HELICOPTER` / `AIR-TO-AIR`), plus MULTICOM 122.900. AM, receive only. |
+| Service banks on screen | No power tag (receive only), RX tag in red, the note in place of tone rows. |
+| Tone row (proposal) | Says which kind of tone, in the words CHIRP and Yaesu use: `TONE 151.4` (sent only, repeater access), `TSQ 100.0` (tone squelch, sent and required), `DCS 031N`, `TONE OFF`. Different tones each way: `TX 100.0` on row 1 and `RX D023N` on row 2. |
+
 ## Menu tree
 
 Upstream's sections: CHANNEL, SCAN, TRANSMIT, APPS, BLUETOOTH, SYSTEM, ABOUT. Cannoli keeps the item-number scheme (numbers run on across sections, type a number to jump).

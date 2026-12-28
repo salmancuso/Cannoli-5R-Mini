@@ -413,9 +413,314 @@ static void draw_mic(int8_t lit, uint8_t x0)
 	}
 }
 
+/* ------------------------------------------------------------------------------------------- Cannoli single view */
+/* Cannoli: the single view, large enough to read without glasses (docs/mockups/screen-guide-v2.pdf, pages 1-4).
+ * Rows (a character cell is 6 x 8 pixels times the scale):
+ *   y 0-10    status bar, as upstream; red with ON THE AIR while transmitting
+ *   y 13      bank line, 2x, blue ("TROOP 2233"; "VFO" in VFO mode)
+ *   y 30      the big line, 3x: the channel's name (first 7 characters), or the frequency in VFO mode, or typed digits
+ *   y 55      the frequency, 2x (memory mode): white, green receiving, red transmitting
+ *   y 73      tags as 2x pills (mode, N, power, RX ONLY, squelch); a 14-bar signal meter while receiving
+ *   y 93      a rule, then the panel: two 2x rows at y 96 and y 112 (tone, shift or channel; notices in place)
+ * Each part is drawn again only when what it shows has changed (the LCD is slow). */
+#define C_BANK_Y   13u
+#define C_BIG_Y    30u
+#define C_FREQ_Y   55u
+#define C_TAGS_Y   73u
+#define C_RULE_Y   93u
+#define C_ROW1_Y   96u
+#define C_ROW2_Y   112u
+
+static bool s_cannoli_shown;            /* the last full draw was the Cannoli single view */
+
+static bool same_text(const char *a, const char *b) { return !differ(a, b); }
+
+/* "146.520", or "462.5625" / "146.52125" when the finer digits are not zero; "1296.500" above 1 GHz */
+static char *c_freq(char *b, uint32_t f)
+{
+	uint32_t mhz = f / 100000u, rest = f % 100000u;
+	char *p = b;
+	unsigned dec = 3;
+
+	if (rest % 100u)
+		dec = rest % 10u ? 5u : 4u;
+	if (mhz >= 1000u)
+		*p++ = (char)('0' + mhz / 1000u);
+	if (mhz >= 100u)
+		*p++ = (char)('0' + mhz / 100u % 10u);
+	if (mhz >= 10u)
+		*p++ = (char)('0' + mhz / 10u % 10u);
+	*p++ = (char)('0' + mhz % 10u);
+	*p++ = '.';
+	for (uint32_t d = 10000u, i = 0; i < dec; d /= 10u, i++)
+		*p++ = (char)('0' + rest / d % 10u);
+	*p = 0;
+	return b;
+}
+
+/* "+0.600" from an offset in 10 Hz units */
+static char *c_offset(char *b, int8_t shift, uint32_t off)
+{
+	char *p = b;
+	uint32_t mhz = off / 100000u, khz = off % 100000u / 100u;
+
+	*p++ = shift < 0 ? '-' : '+';
+	if (mhz >= 10u)
+		*p++ = (char)('0' + mhz / 10u % 10u);
+	*p++ = (char)('0' + mhz % 10u);
+	*p++ = '.';
+	*p++ = (char)('0' + khz / 100u);
+	*p++ = (char)('0' + khz / 10u % 10u);
+	*p++ = (char)('0' + khz % 10u);
+	*p = 0;
+	return b;
+}
+
+/* text at scale k, cut to what fits from x */
+static void c_text(const char *t, uint8_t x, uint8_t y, uint16_t fg, uint16_t bg, uint8_t k)
+{
+	char b[22];
+	unsigned max = (LCD_WIDTH - x) / (6u * k), i = 0;
+
+	for (; i < max && i < sizeof b - 1 && t[i]; i++)
+		b[i] = t[i];
+	b[i] = 0;
+	UI_PrintString(b, x, y, fg, bg, k);
+}
+
+/* a 2x pill, 18 pixels high; returns the x after it plus a 3-pixel gap */
+static uint8_t c_pill(uint8_t x, const char *t, uint16_t fill)
+{
+	uint8_t w = (uint8_t)(12u * length(t) + 3u);
+
+	if (x + w > LCD_WIDTH)
+		return x;
+	ST7735S_FillRect(x, C_TAGS_Y, w, 18, fill);
+	UI_PrintString(t, (uint8_t)(x + 2), (uint8_t)(C_TAGS_Y + 2), COLOR_BG, fill, 2);
+	ST7735S_FillRect(x, C_TAGS_Y, 1, 1, COLOR_BG);
+	ST7735S_FillRect((uint8_t)(x + w - 1), C_TAGS_Y, 1, 1, COLOR_BG);
+	ST7735S_FillRect(x, (uint8_t)(C_TAGS_Y + 17), 1, 1, COLOR_BG);
+	ST7735S_FillRect((uint8_t)(x + w - 1), (uint8_t)(C_TAGS_Y + 17), 1, 1, COLOR_BG);
+	return (uint8_t)(x + w + 3);
+}
+
+static void c_tags(const UiSide_t *s)
+{
+	const char *mode = s->wfm ? "WFM" : s->mode[0] ? s->mode : s->am > 1 ? "USB" : s->am ? "AM" : "FM";
+	char sq[4] = "SQ0";
+	uint8_t x = 2, sq_w = 39, sq_x = (uint8_t)(LCD_WIDTH - sq_w - 1);
+
+	ST7735S_FillRect(0, C_TAGS_Y, LCD_WIDTH, 18, COLOR_BG);
+	sq[2] = (char)('0' + s->squelch % 10u);
+	x = c_pill(x, mode, COLOR_INFO);
+	if (s->narrow && !s->am && !s->wfm && x + 15u <= sq_x)
+		x = c_pill(x, "N", COLOR_INFO);
+	if (!s->wfm && x + 15u <= sq_x)
+		x = c_pill(x, s->high_power ? "H" : "L", s->high_power ? COLOR_WARN : COLOR_INFO);
+	if (s->rx_only && x + 27u <= sq_x)
+		c_pill(x, "RX", COLOR_TX);
+	if (!s->wfm)
+		c_pill(sq_x, sq, COLOR_TEXT);
+}
+
+static void c_meter(int8_t lit)
+{
+	unsigned n = lit > 0 ? (unsigned)lit * 14u / UI_METER_BARS : 0u;
+
+	ST7735S_FillRect(0, C_TAGS_Y, LCD_WIDTH, 18, COLOR_BG);
+	for (unsigned i = 0; i < 14; i++)
+		ST7735S_FillRect((uint8_t)(2 + i * 9), (uint8_t)(C_TAGS_Y + 3), 7, 12, i < n ? COLOR_RX : COLOR_FAINT);
+}
+
+/* one panel row: a dim label at the left and a white value at the right, or the value alone if both don't fit */
+static void c_row(uint8_t y, const char *label, const char *value)
+{
+	unsigned lw = length(label), vw = length(value);
+
+	ST7735S_FillRect(0, y, LCD_WIDTH, 16, COLOR_BG);
+	if (lw && lw + 1u + vw <= 10u)
+		UI_PrintString(label, 2, y, COLOR_DIM, COLOR_BG, 2);
+	c_text(value, (uint8_t)(vw <= 10u ? 126u - 12u * vw : 2u), y, COLOR_TEXT, COLOR_BG, 2);
+}
+
+/* a notice from the app (TX refused, saved, tone match, TX timer) on the second panel row: large when it fits */
+static void c_notice(const char *t, uint16_t color)
+{
+	unsigned n = length(t);
+
+	ST7735S_FillRect(0, C_ROW2_Y, LCD_WIDTH, 16, COLOR_BG);
+	if (n <= 10u)
+		UI_PrintString(t, 2, C_ROW2_Y, color, COLOR_BG, 2);
+	else
+		c_text(t, 2, (uint8_t)(C_ROW2_Y + 4), color, COLOR_BG, 1);
+}
+
+static void c_copy(char *d, const char *s, unsigned n)
+{
+	unsigned i = 0;
+
+	for (; i + 1 < n && s[i]; i++)
+		d[i] = s[i];
+	d[i] = 0;
+}
+
+/* the tone as one row, for every kind but UI_TMODE_SPLIT: returns the label, the value goes into v */
+static const char *c_tone(char *v, const UiSide_t *s)
+{
+	switch (s->tone_mode) {
+	case UI_TMODE_TONE:
+		c_copy(v, s->tone_tx, 8);
+		return "TONE";
+	case UI_TMODE_TSQ:
+		c_copy(v, s->tone_tx, 8);
+		return "TSQ";
+	case UI_TMODE_DCS:                   /* the label says DCS, so "D023N" loses its D */
+		c_copy(v, s->tone_tx[0] == 'D' ? s->tone_tx + 1 : s->tone_tx, 8);
+		return "DCS";
+	default:
+		c_copy(v, "OFF", 8);
+		return "TONE";
+	}
+}
+
+static void draw_cannoli(const UiMain_t *v, bool full)
+{
+	const UiSide_t *s = &v->side[v->active], *o = &s_shown.side[s_shown.active];
+	bool vfo = s->ch == 0, typing = v->entry[0] != 0, tx = s->state == UI_STATE_TX;
+	char b[16], c[16];
+
+	/* status bar: upstream's, or red with ON THE AIR while transmitting (the battery stays) */
+	if (tx) {
+		if (full)
+			ST7735S_FillRect(0, 0, LCD_WIDTH, BAR_H, COLOR_BAR);
+		if (full || !(o->state == UI_STATE_TX)) {
+			ST7735S_FillRect(0, 0, 102, BAR_H, COLOR_TX);
+			UI_PrintString("ON THE AIR", 3, 2, COLOR_TEXT, COLOR_TX, 1);
+		}
+		if (full || v->battery != s_shown.battery || differ(v->battery_text, s_shown.battery_text))
+			draw_battery(v);
+	} else
+		draw_status(v, full);
+
+	/* bank line */
+	if (full || vfo != (o->ch == 0) || !same_text(s->bank, o->bank) || !same_text(s->label, o->label)) {
+		ST7735S_FillRect(0, C_BANK_Y, LCD_WIDTH, 16, COLOR_BG);
+		if (vfo)
+			c_text(s->label[0] ? s->label : "VFO", 2, C_BANK_Y, COLOR_INFO, COLOR_BG, 2);
+		else
+			c_text(s->bank[0] ? s->bank : "MEMORY", 2, C_BANK_Y, COLOR_INFO, COLOR_BG, 2);
+	}
+
+	/* the big line: typed digits, the frequency (VFO) or the name */
+	uint16_t fc = freq_color(s, true);
+	if (full || typing != (s_shown.entry[0] != 0) || differ(v->entry, s_shown.entry) || vfo != (o->ch == 0)
+	    || !same_text(s->name, o->name) || s->ch != o->ch || (vfo && (s->freq != o->freq || s->state != o->state))) {
+		const char *t;
+		uint16_t col = COLOR_TEXT;
+		if (typing) {
+			unsigned j = 0;
+			for (; v->entry[j] && j < sizeof b - 1; j++)
+				b[j] = v->entry[j];
+			while (j && b[j - 1] == ' ')     /* the app pads with spaces at the end: not needed here */
+				j--;
+			b[j] = 0;
+			t = b;
+			col = COLOR_WARN;
+		} else if (vfo) {
+			t = c_freq(b, tx && s->shift ? (s->shift > 0 ? s->freq + s->offset : s->freq - s->offset) : s->freq);
+			col = fc;
+		} else if (s->name[0])
+			t = s->name;
+		else {
+			const char *d = UI_FormatDec(c, s->ch, 3);
+			char *p = b;
+			*p++ = 'C'; *p++ = 'H'; *p++ = ' ';
+			while (*d)
+				*p++ = *d++;
+			*p = 0;
+			t = b;
+		}
+		ST7735S_FillRect(0, C_BIG_Y, LCD_WIDTH, 24, COLOR_BG);
+		if (length(t) <= 7u)
+			c_text(t, 2, C_BIG_Y, col, COLOR_BG, 3);
+		else
+			c_text(t, 2, (uint8_t)(C_BIG_Y + 4), col, COLOR_BG, 2);   /* the first 10 characters, until NAME SCROLL */
+	}
+
+	/* the frequency under the name (memory mode) */
+	if (full || vfo != (o->ch == 0) || (!vfo && (s->freq != o->freq || s->state != o->state))) {
+		ST7735S_FillRect(0, C_FREQ_Y, LCD_WIDTH, 16, COLOR_BG);
+		if (!vfo)
+			/* while transmitting, the frequency really sent on: the repeater shift applied */
+			c_text(c_freq(b, tx && s->shift ? (s->shift > 0 ? s->freq + s->offset : s->freq - s->offset) : s->freq),
+			       2, C_FREQ_Y, fc, COLOR_BG, 2);
+	}
+
+	/* tags, or the signal meter while receiving */
+	bool rx = s->state == UI_STATE_RX, was_rx = o->state == UI_STATE_RX;
+	if (rx) {
+		if (full || !was_rx || s->meter != o->meter)
+			c_meter(s->meter);
+	} else if (full || was_rx || s->am != o->am || s->narrow != o->narrow || s->wfm != o->wfm
+	           || s->high_power != o->high_power || s->squelch != o->squelch || differ(s->mode, o->mode)
+	           || s->rx_only != o->rx_only)
+		c_tags(s);
+
+	/* the panel */
+	if (full)
+		ST7735S_FillRect(0, C_RULE_Y, LCD_WIDTH, 2, COLOR_BAR);
+	bool split = s->tone_mode == UI_TMODE_SPLIT;
+	bool row_changed = full || vfo != (o->ch == 0) || s->shift != o->shift || s->offset != o->offset
+	                   || s->tone_mode != o->tone_mode || differ(s->tone_tx, o->tone_tx)
+	                   || differ(s->tone_rx, o->tone_rx) || s->ch != o->ch;
+	if (row_changed) {
+		if (split)                       /* different tones each way: TX here, RX on the second row */
+			c_row(C_ROW1_Y, "TX", s->tone_tx[0] ? s->tone_tx : "OFF");
+		else if (vfo)
+			c_row(C_ROW1_Y, "RPT", s->shift ? c_offset(b, s->shift, s->offset) : "OFF");   /* "SHIFT +0.600" is too wide */
+		else {
+			const char *l = c_tone(c, s);
+			c_row(C_ROW1_Y, l, c);
+		}
+	}
+	bool notice = v->bottom[0] != 0, noticed = s_shown.bottom[0] != 0;
+	if (notice) {
+		if (full || !noticed || differ(v->bottom, s_shown.bottom) || v->bottom_color != s_shown.bottom_color)
+			c_notice(v->bottom, v->bottom_color);
+	} else if (row_changed || noticed) {
+		if (split)
+			c_row(C_ROW2_Y, "RX", s->tone_rx[0] ? s->tone_rx : "OFF");
+		else if (vfo) {
+			const char *l = c_tone(c, s);
+			c_row(C_ROW2_Y, l, c);
+		} else if (s->shift)
+			c_row(C_ROW2_Y, "RPT", c_offset(b, s->shift, s->offset));
+		else
+			c_row(C_ROW2_Y, "CH", UI_FormatDec(c, s->ch, 3));
+	}
+}
+
 /* ------------------------------------------------------------------------------------------- whole screen */
 void UI_MainDraw(const UiMain_t *v, bool full)
 {
+	/* Cannoli: the single view is drawn large (draw_cannoli), except while scanning */
+	bool cannoli = v->single && !scan_panel(v, v->active);
+	if (cannoli) {
+		const UiSide_t *s = &v->side[v->active];
+		if (!s_cannoli_shown || v->active != s_shown.active
+		    || (s->state == UI_STATE_TX) != (s_shown.side[s_shown.active].state == UI_STATE_TX))
+			full = true;
+		if (full)
+			ST7735S_FillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BG);
+		draw_cannoli(v, full);
+		s_cannoli_shown = true;
+		s_shown = *v;
+		return;
+	}
+	if (s_cannoli_shown) {                   /* back from the Cannoli view: upstream's layout from scratch */
+		full = true;
+		s_cannoli_shown = false;
+	}
 	/* the one side shown has changed, or the layout has: everything again */
 	if (v->single != s_shown.single || (v->single && v->active != s_shown.active))
 		full = true;

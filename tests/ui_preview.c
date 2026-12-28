@@ -146,6 +146,55 @@ int main(int argc, char **argv)
 	snprintf(path, sizeof path, "%s/main_idle.ppm", dir);
 	dump(path);
 	{
+		/* Cannoli: the large single view (docs/mockups/screen-guide-v2.pdf, pages 1-4) */
+		static const struct {
+			const char *file, *name, *bank, *tone, *bottom, *entry, *tx, *rx;
+			uint8_t tmode;
+			uint32_t freq, offset;
+			uint16_t ch;
+			int8_t shift, meter;
+			uint8_t state, tone_kind, squelch;
+			bool high, narrow, rx_only;
+		} C[] = {
+			{ "cannoli_memory", "2M CALL", "TROOP 2233", "", "", "", "", "", UI_TMODE_OFF, 14652000u, 0, 1, 0, -1, UI_STATE_IDLE, UI_TONE_NONE, 2, true, false, false },
+			{ "cannoli_vfo", "", "", "", "", "", "", "", UI_TMODE_OFF, 14710500u, 60000u, 0, 1, -1, UI_STATE_IDLE, UI_TONE_NONE, 2, true, false, false },
+			{ "cannoli_rx", "W6PIY", "LOCAL RPT", "151.4", "", "", "151.4", "", UI_TMODE_TONE, 14739000u, 60000u, 5, 1, 5, UI_STATE_RX, UI_TONE_CTCSS, 2, true, false, false },
+			{ "cannoli_tx", "W6PIY", "LOCAL RPT", "151.4", "TX 0:23", "", "151.4", "", UI_TMODE_TONE, 14739000u, 60000u, 5, 1, 7, UI_STATE_TX, UI_TONE_CTCSS, 2, true, false, false },
+			{ "cannoli_notice", "MARINE16", "MARINE", "", "NO TX: NOT HAM BAND", "", "", "", UI_TMODE_OFF, 15680000u, 0, 16, 0, -1, UI_STATE_IDLE, UI_TONE_NONE, 3, false, false, true },
+			{ "cannoli_entry", "2M CALL", "TROOP 2233", "", "", "146.5--  ", "", "", UI_TMODE_OFF, 14652000u, 0, 1, 0, -1, UI_STATE_IDLE, UI_TONE_NONE, 2, true, false, false },
+			{ "cannoli_noname", "", "", "D023N", "", "", "D023N", "D023N", UI_TMODE_DCS, 46256250u, 0, 58, 0, -1, UI_STATE_IDLE, UI_TONE_DCS, 4, false, true, false },
+			{ "cannoli_tsq", "CAMP", "SIMPLEX", "100.0", "", "", "100.0", "100.0", UI_TMODE_TSQ, 14655000u, 0, 12, 0, -1, UI_STATE_IDLE, UI_TONE_CTCSS, 2, true, false, false },
+			{ "cannoli_split", "K6XYZ", "LOCAL RPT", "D023N/100.0", "", "", "100.0", "D023N", UI_TMODE_SPLIT, 44210000u, 500000u, 9, 1, -1, UI_STATE_IDLE, UI_TONE_DCS, 2, true, false, false },
+		};
+		for (unsigned i = 0; i < sizeof C / sizeof C[0]; i++) {
+			UiMain_t c;
+			memset(&c, 0, sizeof c);
+			side(&c.side[0], C[i].freq, "", C[i].tone_kind, C[i].tone);
+			strcpy(c.side[0].name, C[i].name);
+			strcpy(c.side[0].bank, C[i].bank);
+			c.side[0].ch = C[i].ch;
+			c.side[0].offset = C[i].offset;
+			c.side[0].shift = C[i].shift;
+			c.side[0].meter = C[i].meter;
+			c.side[0].state = C[i].state;
+			c.side[0].squelch = C[i].squelch;
+			c.side[0].high_power = C[i].high;
+			c.side[0].narrow = C[i].narrow;
+			c.side[0].rx_only = C[i].rx_only;
+			c.side[0].tone_mode = C[i].tmode;
+			strcpy(c.side[0].tone_tx, C[i].tx);
+			strcpy(c.side[0].tone_rx, C[i].rx);
+			c.single = true;
+			c.battery = 3;
+			strcpy(c.bottom, C[i].bottom);
+			c.bottom_color = C[i].state == UI_STATE_TX ? COLOR_TX : C[i].rx_only ? COLOR_TX : COLOR_DIM;
+			strcpy(c.entry, C[i].entry);
+			UI_MainDraw(&c, true);
+			snprintf(path, sizeof path, "%s/%s.ppm", dir, C[i].file);
+			dump(path);
+		}
+	}
+	{
 		/* channel mode with names (DISPLAY: NAME), as app.c side_view fills it: the name large, number and frequency small */
 		UiMain_t n;
 

@@ -685,6 +685,13 @@ static void side_view(UiSide_t *u, uint8_t n, const Vfo_t *vf, bool mr, int ch, 
 	u->rx_only = vf->rx_only;
 	u->squelch = vf->squelch;
 	u->shift = (int8_t)(!vf->tx_freq || vf->tx_freq == vf->freq ? 0 : vf->tx_freq > vf->freq ? 1 : -1);
+	/* Cannoli: the single view's bank line, name, channel number and SHIFT value (ui/screen_main.h) */
+	u->offset = !u->shift ? 0u : vf->tx_freq > vf->freq ? vf->tx_freq - vf->freq : vf->freq - vf->tx_freq;
+	u->ch = mr && ch >= 0 ? (uint16_t)(ch + 1) : 0u;
+	copy_text(u->name, mr && ch >= 0 ? name : "", sizeof u->name);
+	u->bank[0] = 0;
+	if (mr && ch >= 0 && zone_of(n))
+		ZONES_Name(zone_of(n) - 1u, u->bank);   /* ZONES_NAME_LEN + 1 = 13 = sizeof bank */
 	u->tone_kind = UI_TONE_NONE;
 	u->tone[0] = 0;
 	if (rk != TONE_NONE || tk != TONE_NONE) {
@@ -700,6 +707,19 @@ static void side_view(UiSide_t *u, uint8_t n, const Vfo_t *vf, bool mr, int ch, 
 		} else
 			copy_text(u->tone, TONE_Format(t, rk != TONE_NONE ? vf->rx_tone : vf->tx_tone), sizeof u->tone);
 	}
+	/* Cannoli: which kind of tone, for the single view's TONE / TSQ / DCS / TX + RX rows (ui/screen_main.h) */
+	copy_text(u->tone_tx, tk != TONE_NONE ? TONE_Format(t, vf->tx_tone) : "", sizeof u->tone_tx);
+	copy_text(u->tone_rx, rk != TONE_NONE ? TONE_Format(t, vf->rx_tone) : "", sizeof u->tone_rx);
+	if (rk == TONE_NONE && tk == TONE_NONE)
+		u->tone_mode = UI_TMODE_OFF;
+	else if (rk == TONE_NONE && tk == TONE_CTCSS)
+		u->tone_mode = UI_TMODE_TONE;
+	else if (rk == TONE_CTCSS && tk == TONE_CTCSS && vf->rx_tone == vf->tx_tone)
+		u->tone_mode = UI_TMODE_TSQ;
+	else if (tk != TONE_NONE && tk != TONE_CTCSS && (rk == TONE_NONE || vf->rx_tone == vf->tx_tone))
+		u->tone_mode = UI_TMODE_DCS;
+	else
+		u->tone_mode = UI_TMODE_SPLIT;
 	u->state = UI_STATE_IDLE;
 	u->meter = -1;
 	since_text(u, vf->freq, mr ? ch : -1);

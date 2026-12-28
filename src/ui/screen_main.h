@@ -6,6 +6,8 @@
  *   y 116-127 bottom line: DTMF heard and notifications (TX refused, saved, tone match); blank otherwise
  *
  * With `single` set only the active side is shown, in the middle of the screen, with more room between its rows.
+ * Cannoli: the single view is now Cannoli's large layout (screen_main.c, "Cannoli single view"), except while
+ * scanning, which keeps upstream's single scan panel. Dual view is unchanged.
  *
  * A side with nothing on it now shows how long ago it was last heard where its receive icon and S-meter would be.
  *
@@ -41,7 +43,24 @@ typedef struct {
 	char     since[5];      /* how long ago something was heard there: "42S", "5M", "2H"; "" = not since power-on */
 	bool     since_new;     /* less than a minute */
 	int8_t   meter;         /* 0..UI_METER_BARS bars lit; -1 = this side isn't tuned now, no meter */
+	/* Cannoli: what the single view (docs/mockups/screen-guide-v2.pdf, pages 1-4) needs as well */
+	char     bank[13];      /* the bank (zone) the channel is shown in; "" = none */
+	char     name[13];      /* the channel's own name; "" = none (the single view then shows "CH 012") */
+	uint16_t ch;            /* channel number, 1-based; 0 = VFO */
+	uint32_t offset;        /* repeater offset, 10 Hz units (0 with no shift) */
+	uint8_t  tone_mode;     /* UI_TMODE_*: which kind of tone, for the single view's labels */
+	char     tone_tx[8];    /* the tone sent ("151.4", "D023N"), "" none */
+	char     tone_rx[8];    /* the tone required on receive, "" none */
 } UiSide_t;
+
+/* Cannoli: the tone row says which kind of tone, in CHIRP's and Yaesu's words (docs/CANNOLI-KEYS-MENUS.md) */
+enum {
+	UI_TMODE_OFF = 0,       /* TONE OFF */
+	UI_TMODE_TONE,          /* TONE 151.4: a CTCSS tone sent only (repeater access) */
+	UI_TMODE_TSQ,           /* TSQ 100.0: the same CTCSS tone sent and required */
+	UI_TMODE_DCS,           /* DCS 023N: a DCS code sent (and, if set, the same one required) */
+	UI_TMODE_SPLIT          /* TX 100.0 / RX D023N: different (or one-sided receive) tones, two rows */
+};
 
 typedef struct {
 	UiSide_t side[2];       /* 0 = A, 1 = B */
