@@ -169,7 +169,7 @@ int main(int argc, char **argv)
 			{ "cannoli_memory", "2M CALL", "TROOP 2233", "", "", "", "", "", UI_TMODE_OFF, 14652000u, 0, 1, 0, -1, UI_STATE_IDLE, UI_TONE_NONE, 2, true, false, false },
 			{ "cannoli_vfo", "", "", "", "", "", "", "", UI_TMODE_OFF, 14710500u, 60000u, 0, 1, -1, UI_STATE_IDLE, UI_TONE_NONE, 2, true, false, false },
 			{ "cannoli_rx", "W6PIY", "LOCAL RPT", "151.4", "", "", "151.4", "", UI_TMODE_TONE, 14739000u, 60000u, 5, 1, 5, UI_STATE_RX, UI_TONE_CTCSS, 2, true, false, false },
-			{ "cannoli_tx", "W6PIY", "LOCAL RPT", "151.4", "TX 0:23", "", "151.4", "", UI_TMODE_TONE, 14739000u, 60000u, 5, 1, 7, UI_STATE_TX, UI_TONE_CTCSS, 2, true, false, false },
+			{ "cannoli_tx", "W6PIY", "LOCAL RPT", "151.4", "" /* Cannoli: no TX timer */, "", "151.4", "", UI_TMODE_TONE, 14739000u, 60000u, 5, 1, 7, UI_STATE_TX, UI_TONE_CTCSS, 2, true, false, false },
 			{ "cannoli_notice", "MARINE16", "MARINE", "", "NO TX: NOT HAM BAND", "", "", "", UI_TMODE_OFF, 15680000u, 0, 16, 0, -1, UI_STATE_IDLE, UI_TONE_NONE, 3, false, false, true },
 			{ "cannoli_entry", "2M CALL", "TROOP 2233", "", "", "146.5--  ", "", "", UI_TMODE_OFF, 14652000u, 0, 1, 0, -1, UI_STATE_IDLE, UI_TONE_NONE, 2, true, false, false },
 			{ "cannoli_noname", "", "", "D023N", "", "", "D023N", "D023N", UI_TMODE_DCS, 46256250u, 0, 58, 0, -1, UI_STATE_IDLE, UI_TONE_DCS, 4, false, true, false },
@@ -345,6 +345,86 @@ int main(int argc, char **argv)
 				UI_MainDraw(&now, false);        /* s_shown is now this step */
 			}
 			printf("cannoli RX bars: %u pixels over %u partial draws\n", px, (unsigned)(sizeof RUN / sizeof RUN[0]) + 1u);
+		}
+		{
+			/* Cannoli: the needle gauge (sig_style UI_SIG_NEEDLE): weak, S9+20, a peak held; then a run of partial draws
+			 * through readings, a notice, a switch to the bar and back, and the end of the signal */
+			static uint16_t part[LCD_HEIGHT][LCD_WIDTH];
+			static const struct { const char *file; uint8_t sig, peak; } G[] = {
+				{ "cannoli_needle_weak", 18, 0 },
+				{ "cannoli_needle_s9plus", 64, 0 },
+				{ "cannoli_needle_peak", 33, 70 },
+			};
+			static const struct { uint8_t sig, peak, style; const char *note; } GR[] = {
+				{ 10, 10, 1, "" }, { 30, 30, 1, "" }, { 55, 55, 1, "" }, { 47, 55, 1, "DTMF 1" }, { 47, 55, 1, "" },
+				{ 80, 80, 0, "" }, { 76, 80, 1, "" }, { 2, 80, 1, "" },
+			};
+			UiMain_t g, idle;
+			unsigned px = 0;
+
+			memset(&g, 0, sizeof g);
+			side(&g.side[0], 14739000u, "", UI_TONE_CTCSS, "151.4");
+			strcpy(g.side[0].name, "W6PIY");
+			strcpy(g.side[0].bank, "LOCAL RPT");
+			strcpy(g.side[0].tone_tx, "151.4");
+			g.side[0].tone_mode = UI_TMODE_TONE;
+			g.side[0].ch = 5; g.side[0].shift = 1; g.side[0].offset = 60000u;
+			g.side[0].high_power = true; g.side[0].squelch = 2;
+			g.single = true; g.battery = 3; g.bottom_color = COLOR_DIM;
+			g.sig_style = UI_SIG_NEEDLE;
+			idle = g;
+			g.side[0].state = UI_STATE_RX;
+			for (unsigned i = 0; i < sizeof G / sizeof G[0]; i++) {
+				g.side[0].sig = G[i].sig;
+				g.side[0].sig_peak = G[i].peak;
+				UI_MainDraw(&g, true);
+				snprintf(path, sizeof path, "%s/%s.ppm", dir, G[i].file);
+				dump(path);
+			}
+			{                                    /* Cannoli: idle with the meter kept: noise floor, last signal's peak */
+				UiMain_t q = idle;
+				q.side[0].sig = 4; q.side[0].sig_peak = 66;
+				UI_MainDraw(&q, true);
+				snprintf(path, sizeof path, "%s/cannoli_needle_idle.ppm", dir);
+				dump(path);
+				q.sig_style = UI_SIG_BAR;
+				UI_MainDraw(&q, true);
+				snprintf(path, sizeof path, "%s/cannoli_bar_idle.ppm", dir);
+				dump(path);
+				memset(&q, 0, sizeof q);         /* an air band channel: AM in the power letter's place */
+				side(&q.side[0], 12180000u, "", UI_TONE_NONE, "");
+				strcpy(q.side[0].name, "SJC TWR");
+				strcpy(q.side[0].bank, "AIR");
+				q.side[0].ch = 112; q.side[0].am = 1; q.side[0].squelch = 3;
+				q.side[0].state = UI_STATE_RX; q.side[0].sig = 38; q.side[0].sig_peak = 45;
+				q.single = true; q.battery = 3; q.bottom_color = COLOR_DIM; q.sig_style = UI_SIG_NEEDLE;
+				UI_MainDraw(&q, true);
+				snprintf(path, sizeof path, "%s/cannoli_needle_am.ppm", dir);
+				dump(path);
+			}
+			g.sig_style = UI_SIG_BAR;            /* the other setting: the SIG bar, CH under it (no QUAL) */
+			UI_MainDraw(&g, true);
+			snprintf(path, sizeof path, "%s/cannoli_bar_peak.ppm", dir);
+			dump(path);
+			g.sig_style = UI_SIG_NEEDLE;
+			UI_MainDraw(&idle, true);
+			for (unsigned i = 0; i <= sizeof GR / sizeof GR[0]; i++) {
+				UiMain_t now = g;
+				if (i < sizeof GR / sizeof GR[0]) {
+					now.side[0].sig = GR[i].sig;
+					now.side[0].sig_peak = GR[i].peak;
+					now.sig_style = GR[i].style;
+					strcpy(now.bottom, GR[i].note);
+				} else
+					now = idle;
+				drawn = 0;
+				UI_MainDraw(&now, false);
+				px += drawn;
+				memcpy(part, fb, sizeof fb);
+				UI_MainDraw(&now, true);
+				if (memcmp(part, fb, sizeof fb)) { printf("cannoli: needle step %u differs from a full draw\n", i); bad++; }
+			}
+			printf("cannoli needle: %u pixels over %u partial draws\n", px, (unsigned)(sizeof GR / sizeof GR[0]) + 1u);
 		}
 		{
 			/* Cannoli: VFO mode with the stacked meters: simplex idle, a repeater (SHIFT +) receiving, transmitting */

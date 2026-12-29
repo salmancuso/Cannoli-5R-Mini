@@ -58,6 +58,9 @@ typedef struct {
 	uint8_t  noise_dbg;     /* calibration builds: 1 + the chip's raw noise, shown where QUAL is written; 0 = the label */
 } UiSide_t;
 
+/* Cannoli: the signal while receiving (Sal, 2026-12-29: a setting, the SIG bar or a needle gauge) */
+enum { UI_SIG_BAR = 0, UI_SIG_NEEDLE = 1 };
+
 /* Cannoli: a raw RSSI (dBm = raw / 2 - 160) as sig's 0..100, -130 to -40 dBm as WEATHER's bar */
 static inline uint8_t UI_SigLevel(uint16_t raw)
 {
@@ -81,6 +84,7 @@ typedef struct {
 	char     entry[10];     /* typed digits, shown large on the active side; "" when not typing */
 	uint8_t  fkey;          /* UI_F_ (ui/status.h) */
 	bool     dual_watch, scan, scan_hold, lamp, strobe, warning, locked;
+	uint8_t  sig_style;     /* Cannoli: the single view's signal while receiving: UI_SIG_BAR or UI_SIG_NEEDLE */
 	int8_t   battery;       /* 0..4 bars, -1 unknown */
 	bool     battery_low, battery_hide;
 	uint16_t timer;         /* as in UiStatus_t */

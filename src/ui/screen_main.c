@@ -507,6 +507,7 @@ static uint8_t c_pill(uint8_t x, const char *t, uint16_t fill)
 	return (uint8_t)(x + w + 3);
 }
 
+__attribute__((unused))                 /* Cannoli: tags moved (2026-12-29) */
 static void c_tags(const UiSide_t *s)
 {
 	const char *mode = s->wfm ? "WFM" : s->mode[0] ? s->mode : s->am > 1 ? "USB" : s->am ? "AM" : "FM";
@@ -599,6 +600,137 @@ static void c_quality(const UiSide_t *s, bool fresh, uint8_t was)
 	c_bar((uint8_t)(C_MID_Y + 3), q, 0, c_quality_color(q), fresh, was, 0, c_quality_color(was));
 }
 
+/* Cannoli: the needle gauge (Sal, 2026-12-29), in the SIG row and the middle row together (y 73-107) while receiving:
+ * the S reading large at the left ("S7", or "S9" over "+20"), and at the right half an ellipse with ticks at S3, S5,
+ * S7, S9, +20 and +40 (red past S9), a yellow needle and the peak as a white mark on the arc. S9 is -93 dBm (VHF) and
+ * an S unit 6 dB; S2 to S9 take the left 60 % of the sweep, S9 to +50 dB the rest, as on a real meter. Only the
+ * needle is drawn again as the signal moves (the old one in the background colour, then the new one and the hub). */
+#define G_X0   C_TAGS_Y                  /* the gauge's area: y 73-107 */
+#define G_H    35u
+#define G_CX   90
+#define G_CY   106
+#define G_RX   35
+#define G_RY   31
+static const int16_t G_SIN[91] = {
+	0, 18, 36, 54, 71, 89, 107, 125, 143, 160, 178, 195, 213, 230, 248, 265, 282, 299, 316, 333, 350, 367, 384, 400,
+	416, 433, 449, 465, 481, 496, 512, 527, 543, 558, 573, 587, 602, 616, 630, 644, 658, 672, 685, 698, 711, 724, 737,
+	749, 761, 773, 784, 796, 807, 818, 828, 839, 849, 859, 868, 878, 887, 896, 904, 912, 920, 928, 935, 943, 949, 956,
+	962, 968, 974, 979, 984, 989, 994, 998, 1002, 1005, 1008, 1011, 1014, 1016, 1018, 1020, 1022, 1023, 1023, 1024,
+	1024 };                              /* sin(0..90 degrees) x 1024: the firmware has no maths library */
+
+static int g_sin(int a) { return a <= 90 ? G_SIN[a] : G_SIN[180 - a]; }   /* 0..180 */
+static int g_cos(int a) { return a <= 90 ? G_SIN[90 - a] : -G_SIN[a - 90]; }
+
+/* sig (0..100, -130 to -40 dBm) as the needle's angle: 170 degrees at the left to 10 at the right */
+static int g_angle(uint8_t sig)
+{
+	int f = sig <= 41u ? sig * 600 / 41 : 600 + (sig - 41) * 400 / 59;   /* sig 41 = -93 dBm = S9 */
+	return 170 - 160 * (f > 1000 ? 1000 : f) / 1000;
+}
+
+/* a point at angle a and k/100 of the radius */
+static void g_point(int a, int k, int *x, int *y)
+{
+	*x = G_CX + G_RX * k * g_cos(a) / 102400;
+	*y = G_CY - G_RY * k * g_sin(a) / 102400;
+}
+
+static void g_dot(int x, int y, uint16_t c)
+{
+	if (x >= 0 && x + 2 <= LCD_WIDTH && y >= (int)G_X0 && y + 2 <= (int)(G_X0 + G_H))
+		ST7735S_FillRect((uint8_t)x, (uint8_t)y, 2, 2, c);
+}
+
+static void g_line(int a, int k0, int k1, uint16_t c)   /* radial, from k0 to k1 hundredths of the radius */
+{
+	int x0, y0, x1, y1, dx, dy, sx, sy, e;
+	g_point(a, k0, &x0, &y0);
+	g_point(a, k1, &x1, &y1);
+	dx = x1 > x0 ? x1 - x0 : x0 - x1; dy = y1 > y0 ? y0 - y1 : y1 - y0;
+	sx = x0 < x1 ? 1 : -1; sy = y0 < y1 ? 1 : -1; e = dx + dy;
+	for (;;) {
+		g_dot(x0, y0, c);
+		if (x0 == x1 && y0 == y1)
+			break;
+		int e2 = 2 * e;
+		if (e2 >= dy) { e += dy; x0 += sx; }
+		if (e2 <= dx) { e += dx; y0 += sy; }
+	}
+}
+
+static void g_arc(uint8_t peak)
+{
+	static const uint8_t TICK[] = { 1, 14, 28, 41, 63, 86 };   /* S3, S5, S7, S9, +20, +40 as sig */
+	int s9 = g_angle(41);
+
+	for (int a = 170; a >= 10; a -= 2) {
+		int x, y;
+		g_point(a, 100, &x, &y);
+		g_dot(x, y, a < s9 ? COLOR_TX : COLOR_DIM);
+	}
+	for (unsigned i = 0; i < sizeof TICK; i++)
+		g_line(g_angle(TICK[i]), 86, 100, TICK[i] == 41u ? COLOR_TEXT : TICK[i] > 41u ? COLOR_TX : COLOR_DIM);
+	if (peak)
+		g_line(g_angle(peak), 80, 100, COLOR_TEXT);
+}
+
+static void g_needle(uint8_t sig, uint16_t c)
+{
+	g_line(g_angle(sig), 12, 76, c);
+	if (c != COLOR_BG)
+		ST7735S_FillRect(G_CX - 3, G_CY - 2, 7, 3, COLOR_DIM);   /* the hub */
+}
+
+/* "S7", or "S9" and "+20": the reading in S units */
+static void g_reading(uint8_t sig, char s[4], char over[4])
+{
+	int dbm = -130 + sig * 90 / 100;
+
+	s[0] = 'S';
+	s[2] = over[0] = 0;
+	if (dbm < -93) {
+		int n = 9 - (-93 - dbm + 5) / 6;
+		s[1] = (char)('0' + (n < 1 ? 1 : n));
+	} else {
+		int n = (dbm + 93) / 10 * 10;
+		s[1] = '9';
+		if (n >= 10) {
+			over[0] = '+';
+			over[1] = (char)('0' + n / 10);
+			over[2] = '0';
+			over[3] = 0;
+		}
+	}
+}
+
+static void c_gauge(const UiSide_t *s, const UiSide_t *o, bool fresh)
+{
+	char a[4], b[4], c[4], d[4];
+
+	g_reading(s->sig, a, b);
+	g_reading(o->sig, c, d);
+	if (fresh)
+		ST7735S_FillRect(0, G_X0, LCD_WIDTH, G_H, COLOR_BG);
+	if (fresh || differ(a, c) || differ(b, d)) {
+		ST7735S_FillRect(0, G_X0, 50, G_H, COLOR_BG);
+		UI_PrintString(a, 2, (uint8_t)(G_X0 + 3), COLOR_TEXT, COLOR_BG, 2);
+		UI_PrintString(b, 2, (uint8_t)(G_X0 + 19), COLOR_TX, COLOR_BG, 2);
+	}
+	if (fresh || s->sig_peak != o->sig_peak) {
+		if (!fresh && o->sig_peak)
+			g_line(g_angle(o->sig_peak), 80, 100, COLOR_BG);
+		g_arc(s->sig_peak);
+	}
+	if (fresh || g_angle(s->sig) != g_angle(o->sig)) {
+		if (!fresh) {
+			g_needle(o->sig, COLOR_BG);
+			if (s->sig_peak)                 /* the old needle's tip may have touched the peak mark */
+				g_line(g_angle(s->sig_peak), 80, 100, COLOR_TEXT);
+		}
+		g_needle(s->sig, COLOR_WARN);
+	}
+}
+
 /* one panel row: a dim label at the left and a white value at the right, or the value alone if both don't fit */
 static void c_row(uint8_t y, const char *label, const char *value)
 {
@@ -651,6 +783,45 @@ static const char *c_tone(char *v, const UiSide_t *s)
 	}
 }
 
+/* Cannoli (Sal, 2026-12-29): with the meter always on, the channel, the squelch and narrow go on the status bar's
+ * left, small: "CH058 SQ1", "058 SQ1 N" (narrow: CH dropped to fit), "SQ1" / "SQ1 N" in VFO mode. x 12-65, left of
+ * the lamp icon. */
+static void c_status_build(const UiSide_t *s, char b[12])
+{
+	char *p = b;
+	if (s->ch) {
+		char d[6];
+		const char *q = UI_FormatDec(d, s->ch, 3);
+		if (!s->narrow) {
+			*p++ = 'C';
+			*p++ = 'H';
+		}
+		while (*q)
+			*p++ = *q++;
+		*p++ = ' ';
+	}
+	*p++ = 'S';
+	*p++ = 'Q';
+	*p++ = (char)('0' + s->squelch % 10u);
+	if (s->narrow && !s->am && !s->wfm) {
+		*p++ = ' ';
+		*p++ = 'N';
+	}
+	*p = 0;
+}
+
+static void c_status_text(const UiSide_t *s, const UiSide_t *o, bool force)
+{
+	char a[12], b[12];
+
+	c_status_build(s, a);
+	c_status_build(o, b);
+	if (force || differ(a, b)) {
+		ST7735S_FillRect(12, 0, 54, BAR_H, COLOR_BAR);
+		UI_PrintString(a, 12, 2, COLOR_DIM, COLOR_BAR, 1);
+	}
+}
+
 static void draw_cannoli(const UiMain_t *v, bool full)
 {
 	const UiSide_t *s = &v->side[v->active], *o = &s_shown.side[s_shown.active];
@@ -671,7 +842,10 @@ static void draw_cannoli(const UiMain_t *v, bool full)
 		if (full || !was_tx || v->battery != s_shown.battery || differ(v->battery_text, s_shown.battery_text))
 			draw_battery(v);
 	} else
+	{
 		draw_status(v, full || was_tx);      /* back from transmitting: upstream's bar from scratch */
+		c_status_text(s, o, full || was_tx);
+	}
 
 	/* bank line */
 	if (full || vfo != (o->ch == 0) || !same_text(s->bank, o->bank) || !same_text(s->label, o->label)) {
@@ -722,40 +896,49 @@ static void draw_cannoli(const UiMain_t *v, bool full)
 	 * letter, H in yellow or L in blue (Cannoli, Sal 2026-12-28). In VFO mode the frequency is the big line, full at
 	 * 3x, so the sign and the letter sit at the right of this line instead. Broadcast FM and receive-only channels: no letter. */
 	if (full || vfo != (o->ch == 0) || s->shift != o->shift || s->high_power != o->high_power || s->wfm != o->wfm
-	    || s->rx_only != o->rx_only || (!vfo && (s->freq != o->freq || s->state != o->state))) {
-		const char *pw = s->wfm || s->rx_only ? "" : s->high_power ? "H" : "L";   /* none where it can't transmit */
-		uint16_t pc = s->high_power ? COLOR_WARN : COLOR_INFO;
-		unsigned n = (s->shift ? 1u : 0u) + (pw[0] ? 1u : 0u), x, gap = 6u;
+	    || s->rx_only != o->rx_only || s->am != o->am || differ(s->mode, o->mode) || (!vfo && (s->freq != o->freq || s->state != o->state))) {
+		/* Cannoli (2026-12-29): a mode other than FM (AM, USB, WFM, an app's) takes the letter's place: the chip
+		 * transmits FM only, so such a channel has no power to show; receive-only channels show nothing */
+		char md[5];
+		const char *pw = s->wfm ? "WFM" : s->mode[0] ? (c_copy(md, s->mode, 5), md) : s->am > 1 ? "USB" : s->am ? "AM"
+		               : s->rx_only ? "" : s->high_power ? "H" : "L";
+		uint16_t pc = s->wfm || s->mode[0] || s->am ? COLOR_INFO : s->high_power ? COLOR_WARN : COLOR_INFO;
+		unsigned pl = length(pw), n = (s->shift ? 1u : 0u) + (pl ? 1u : 0u), x, gap = 6u;
 		ST7735S_FillRect(0, C_FREQ_Y, LCD_WIDTH, 16, COLOR_BG);
 		if (!vfo) {
 			/* while transmitting, the frequency really sent on: the repeater shift applied */
 			c_text(c_freq(b, tx && s->shift ? (s->shift > 0 ? s->freq + s->offset : s->freq - s->offset) : s->freq),
 			       2, C_FREQ_Y, fc, COLOR_BG, 2);
 			x = 2u + 12u * length(b);
-			if (x + 18u * n > LCD_WIDTH)
+			unsigned w = (s->shift ? 12u : 0u) + 12u * pl;   /* what follows the frequency, without the gaps */
+			if (x + w + 6u * n > LCD_WIDTH)
 				gap = 3u;                    /* "462.5625 + H" fits with the smaller gap */
-			if (x + (12u + gap) * n > LCD_WIDTH)
+			if (x + w + gap * n > LCD_WIDTH)
 				n = 0;                       /* a 9-digit frequency: no room */
 			x += gap;
 		} else                               /* right-aligned */
-			x = n ? LCD_WIDTH - 2u - 12u * n - gap * (n - 1u) : LCD_WIDTH;
+			x = n ? LCD_WIDTH - 2u - (s->shift ? 12u : 0u) - 12u * pl - gap * (n - 1u) : LCD_WIDTH;
 		if (n && s->shift) {
 			UI_PrintString(s->shift > 0 ? "+" : "-", (uint8_t)x, C_FREQ_Y, COLOR_INFO, COLOR_BG, 2);
 			x += 12u + gap;
 		}
-		if (n && pw[0])
+		if (n && pl)
 			UI_PrintString(pw, (uint8_t)x, C_FREQ_Y, pc, COLOR_BG, 2);
 	}
 
-	/* tags, or the signal meter while receiving */
+	/* the signal, always (Sal, 2026-12-29: the meter stays when the signal goes): the SIG bar here, or the needle
+	 * gauge over this row and the middle one. The tags moved: squelch and narrow to the status bar, the mode to the
+	 * power letter's place. */
 	bool rx = s->state == UI_STATE_RX, was_rx = o->state == UI_STATE_RX;
-	if (rx) {
-		if (full || !was_rx || s->sig != o->sig || s->sig_peak != o->sig_peak)
-			c_meter(s, o, full || !was_rx);  /* Cannoli: smooth, with the peak; what changed only */
-	} else if (full || was_rx || s->am != o->am || s->narrow != o->narrow || s->wfm != o->wfm
-	           || s->high_power != o->high_power || s->squelch != o->squelch || differ(s->mode, o->mode)
-	           || s->rx_only != o->rx_only)
-		c_tags(s);
+	bool gauge = v->sig_style == UI_SIG_NEEDLE, was_gauge = !full && s_shown.sig_style == UI_SIG_NEEDLE;
+	(void)was_rx;
+	if (was_gauge && !gauge)
+		ST7735S_FillRect(0, (uint8_t)(C_TAGS_Y + 18u), LCD_WIDTH, 1, COLOR_BG);   /* the one line no row clears */
+	if (gauge) {
+		if (!was_gauge || s->sig != o->sig || s->sig_peak != o->sig_peak)
+			c_gauge(s, o, !was_gauge);
+	} else if (full || was_gauge || s->sig != o->sig || s->sig_peak != o->sig_peak)
+		c_meter(s, o, full || was_gauge);    /* smooth, with the peak; what changed only */
 
 	/* the panel (Cannoli, Sal 2026-12-28): the middle row (CH, or QUAL while receiving, or a notice), a rule, and
 	 * the tone row, which stays put so receiving never draws it again */
@@ -764,13 +947,14 @@ static void draw_cannoli(const UiMain_t *v, bool full)
 	/* What each row holds, now and as last drawn (Cannoli, Sal 2026-12-29: QUAL never gives way while receiving; a
 	 * notice then takes the tone row for its few seconds). Middle: QUAL, a notice or CH; tone row: a notice or the
 	 * tone. A full draw counts nothing as drawn. */
-	enum { R_NONE, R_QUAL, R_NOTE, R_ROW };
+	enum { R_NONE, R_QUAL, R_NOTE, R_ROW, R_GAUGE };
 	bool notice = v->bottom[0] != 0, noticed = s_shown.bottom[0] != 0;
-	bool qual = rx && s->quality > 0, was_qual = was_rx && o->quality > 0;
+	bool qual = rx && s->quality > 0 && !gauge, was_qual = !full && was_rx && o->quality > 0 && !was_gauge;
 	bool note_changed = differ(v->bottom, s_shown.bottom) || v->bottom_color != s_shown.bottom_color;
-	int mid = qual ? R_QUAL : notice ? R_NOTE : R_ROW, low = qual && notice ? R_NOTE : R_ROW;
-	int was_mid = full ? R_NONE : was_qual ? R_QUAL : noticed ? R_NOTE : R_ROW;
-	int was_low = full ? R_NONE : was_qual && noticed ? R_NOTE : R_ROW;
+	int mid = gauge ? R_GAUGE : qual ? R_QUAL : notice ? R_NOTE : R_ROW;
+	int low = (gauge || qual) && notice ? R_NOTE : R_ROW;
+	int was_mid = full ? R_NONE : was_gauge ? R_GAUGE : was_qual ? R_QUAL : noticed ? R_NOTE : R_ROW;
+	int was_low = full ? R_NONE : (was_gauge || was_qual) && noticed ? R_NOTE : R_ROW;
 
 	if (low == R_NOTE) {
 		if (was_low != R_NOTE || note_changed)
@@ -784,7 +968,9 @@ static void draw_cannoli(const UiMain_t *v, bool full)
 			c_row(C_TONE_Y, l, c);
 		}
 	}
-	if (mid == R_QUAL) {
+	if (mid == R_GAUGE)
+		;                                    /* the gauge has the row (drawn above) */
+	else if (mid == R_QUAL) {
 		if (was_mid != R_QUAL || s->quality != o->quality || s->noise_dbg != o->noise_dbg)
 			c_quality(s, was_mid != R_QUAL, o->quality);
 	} else if (mid == R_NOTE) {

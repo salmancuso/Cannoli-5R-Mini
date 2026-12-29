@@ -278,8 +278,7 @@ static uint8_t  s_skip_time;             /* 0 session, 1/2/3 = 5/10/15 minutes; 
 static bool     s_one;                   /* WATCH MODE SINGLE VFO: the main screen shows the active side only (MODE_REC 25) */
 /* Cannoli: the single view is on screen (as main_view sets v->single); A/B is the bank key there (D1) */
 static bool cannoli_single(void) { return s_one && !gStock.raw[SET_DUAL_WATCH]; }
-#define CANNOLI_DTMF_QUAL 70u            /* Cannoli: DTMF heard only shown at this QUAL or better (green) */
-#define CANNOLI_QUAL_DEBUG 1             /* Cannoli: 1 = calibration build, the raw noise where QUAL is written */
+static uint8_t s_sig_style = UI_SIG_NEEDLE;   /* Cannoli: SYSTEM > SIG METER, the needle or the bar; MODE_REC 29-30 */
 static uint16_t s_mode[2];               /* each side's mode now: the VFO's, or its channel's */
 static uint16_t s_vfo_mode[2];           /* each side's VFO mode, kept in MODE_REC */
 static uint16_t s_dw_said;               /* the mode "DW PAUSED" was said for */
@@ -386,6 +385,8 @@ static void mode_load(void)
 		s_one = !(v[1] == 'V' && v[0] == 0u);   /* Cannoli (D7): single view unless dual was saved; was v[1] == 'V' && v[0] == 1u */
 		EXTFLASH_Read(MODE_REC + 27u, v, sizeof v);
 		s_skip_time = v[1] == 'T' && v[0] <= 3u ? v[0] : 0u;
+		EXTFLASH_Read(MODE_REC + 29u, v, sizeof v);   /* Cannoli: SIG METER, the needle until one is saved */
+		s_sig_style = v[1] == 'G' && v[0] <= UI_SIG_NEEDLE ? v[0] : (uint8_t)UI_SIG_NEEDLE;
 	}
 	{
 		uint8_t z[3];
@@ -461,8 +462,6 @@ static void dtmf_tick(void)
 	char c = RADIO_DtmfPoll();
 	uint8_t hang = gStock.raw[0x39] > 7 ? 7 : gStock.raw[0x39];
 
-	if (c && RADIO_Quality() < CANNOLI_DTMF_QUAL)
-		c = 0;                           /* Cannoli: a noisy signal makes false codes (NOAA gave "A", "AD"): clean only */
 
 	if (c) {
 		if (s_dtmf_len >= 16)
@@ -577,7 +576,7 @@ static bool cw_shown(void) { return false; }
  * draws what changed. */
 static UiMain_t s_view;
 static int8_t   s_meter_kept = -1;       /* the active side's meter while dual watch looks at the other side */
-static uint8_t  s_sig_kept[3];           /* Cannoli: SIG, its peak this reception (kept here), QUAL, as s_meter_kept */
+static uint8_t  s_sig_kept[2];           /* Cannoli: the signal (smoothed) and the last reception's peak */
 #define CANNOLI_TRX_TIMER 0              /* Cannoli (Sal, 2026-12-28): no "RX 0:23" / "TX 0:42"; 1 brings them back */
 
 /* RSSI to 0..7 bars: about -125 dBm and up, 9 dB a bar. Only while there is a signal (the chip's squelch result,
@@ -735,7 +734,7 @@ static void side_view(UiSide_t *u, uint8_t n, const Vfo_t *vf, bool mr, int ch, 
 		u->tone_mode = UI_TMODE_SPLIT;
 	u->state = UI_STATE_IDLE;
 	u->meter = -1;
-	u->sig = u->sig_peak = u->quality = u->noise_dbg = 0;   /* Cannoli: main_view fills them for the side receiving */
+	u->sig = u->sig_peak = u->quality = u->noise_dbg = 0;   /* Cannoli: main_view fills them for the side tuned */
 	since_text(u, vf->freq, mr ? ch : -1);
 }
 
@@ -895,26 +894,31 @@ static void main_view(UiMain_t *v)
 			u->state = UI_STATE_RX;
 			u->meter = BCAST_Bars(UI_METER_BARS);
 		}
-		/* Cannoli: the smooth SIG bar (WEATHER's dBm scale), its peak this reception, and QUAL (ui/screen_main.h) */
-		if (u->state == UI_STATE_RX) {
-			u->sig = BCAST_On() ? (uint8_t)BCAST_Bars(100) : UI_SigLevel(RADIO_Rssi());
-			if (u->sig > s_sig_kept[1])
-				s_sig_kept[1] = u->sig;
+		/* Cannoli (Sal, 2026-12-29): the signal always, bar or needle (WEATHER's dBm scale). Smoothed, lightly while
+		 * receiving and more when idle so the noise floor drifts instead of twitching; nothing while transmitting.
+		 * The peak is the strongest of the last reception and stays after it, until the next one starts. QUAL is
+		 * gone: the chip's noise reading follows the audio (a clean NOAA station read 40 of 127). */
+		{
+			static bool was_rx;
+			bool rx = u->state == UI_STATE_RX;
+			unsigned now = st == RADIO_TX ? 0u : BCAST_On() ? (unsigned)BCAST_Bars(100) : UI_SigLevel(RADIO_Rssi());
+			s_sig_kept[0] = (uint8_t)(st == RADIO_TX ? 0u : rx ? (s_sig_kept[0] + now + 1u) / 2u
+			                                               : (3u * s_sig_kept[0] + now + 2u) / 4u);
+			if (rx && !was_rx)
+				s_sig_kept[1] = 0;           /* a new reception: a new peak */
+			if (rx && s_sig_kept[0] > s_sig_kept[1])
+				s_sig_kept[1] = s_sig_kept[0];
+			was_rx = rx;
+			u->sig = s_sig_kept[0];
 			u->sig_peak = s_sig_kept[1];
-			u->quality = BCAST_On() ? 0u : RADIO_Quality();
-			u->noise_dbg = CANNOLI_QUAL_DEBUG && !BCAST_On() ? (uint8_t)(RADIO_Noise() + 1u) : 0u;
-		} else
-			s_sig_kept[1] = 0;               /* a new reception starts with no peak */
-		if (!s_peek) {
-			s_meter_kept = u->meter;
-			s_sig_kept[0] = u->sig;
-			s_sig_kept[2] = u->quality;
+			u->quality = 0;
 		}
+		if (!s_peek)
+			s_meter_kept = u->meter;
 	} else {
 		v->side[s_active].meter = s_meter_kept;   /* a 100 ms look at the other side: keep the meter still */
-		v->side[s_active].sig = s_sig_kept[0];    /* Cannoli: and the bars */
+		v->side[s_active].sig = s_sig_kept[0];    /* Cannoli: and the signal */
 		v->side[s_active].sig_peak = s_sig_kept[1];
-		v->side[s_active].quality = s_sig_kept[2];
 	}
 
 	v->entry[0] = 0;
@@ -937,6 +941,7 @@ static void main_view(UiMain_t *v)
 
 	v->dual_watch = s_dw_runs;           /* gone while it is paused (Sean, 2026-11-28) */
 	v->single = s_one && !gStock.raw[SET_DUAL_WATCH];
+	v->sig_style = s_sig_style;          /* Cannoli: SIG METER */
 	v->scan = SCAN_Active() || SCAN_Holding();
 	v->scan_hold = SCAN_Holding();
 	scan_progress(v);
@@ -1085,6 +1090,7 @@ static const char *const L_WATCH[] = { "SINGLE VFO", "SINGLE WATCH", "DUAL WATCH
 static const char *const L_SKIP_TIME[] = { "SESSION", "5 MIN", "10 MIN", "15 MIN" };
 static const char *const L_BACKLIGHT[] = { "ALWAYS", "5S", "10S", "15S", "20S" };
 static const char *const L_BRIGHT[] = { "100%", "50%", "25%", "10%" };
+static const char *const L_SIGSTYLE[] = { "BAR", "NEEDLE" };   /* Cannoli: as UI_SIG_BAR, UI_SIG_NEEDLE */
 static const char *const L_PTTID[] = { "OFF", "BOT", "EOT", "BOTH" };
 static const char *const L_DISP[] = { "NAME", "FREQ", "NUMBER" };
 static const char *const L_SIDETONE[] = { "OFF", "KEYS", "ID", "BOTH" };
@@ -1168,6 +1174,7 @@ static const SetItem_t SET_ITEMS[] = {
 	CHOICES("AWAKE LED",  &s_awake_led,       2, L_ONOFF),           /* row 33: the green LED blinks every 5 s while the radio is awake */
 	CHOICES("SKIP TIME",  &s_skip_time,       4, L_SKIP_TIME),       /* row 34: applies to newly skipped entries */
 	CHOICES("BRIGHTNESS", &gBacklightLevel,   BACKLIGHT_LEVELS, L_BRIGHT),  /* row 35 */
+	CHOICES("SIG METER",  &s_sig_style,       2, L_SIGSTYLE),        /* row 36, Cannoli: the single view's signal */
 };
 #undef NUMBER
 #undef BUTTON
@@ -1212,7 +1219,7 @@ static const uint8_t SEC_CH[] = { M_FREQ, M_CHNAME, M_RXTONE, M_TXTONE, M_SHIFT,
                                   M_STEP, M_SQL, M_SCANADD, M_CHSAVE, M_CHDEL };
 static const uint8_t SEC_SCAN[] = { M_AB, M_MEM, M_DW, M_SCAN, M_SCANMODE, M_TSCAN, M_TSCANSAVE, M_ZONE, SI(34) };
 static const uint8_t SEC_TX[] = { SI(2), SI(3), SI(4), SI(5), SI(6), SI(7), SI(8), SI(9), SI(10), SI(11), SI(12), SI(32) };
-static const uint8_t SEC_SYS[] = { M_VOL, SI(31), SI(1), SI(0), SI(35), SI(15), SI(16), M_BATT, M_BSAVE, M_SLEEP, SI(30), SI(33), M_SLEEPNOW, SI(13), M_LOCKPTT, SI(28),
+static const uint8_t SEC_SYS[] = { M_VOL, SI(31), SI(1), SI(0), SI(35), SI(15), SI(16), SI(36) /* Cannoli */, M_BATT, M_BSAVE, M_SLEEP, SI(30), SI(33), M_SLEEPNOW, SI(13), M_LOCKPTT, SI(28),
                                    SI(14), M_NAME, M_BTNMAP, M_TASKS, M_HOME,
 #if KEYTEST_ENABLE
                                    M_KEYTEST,
@@ -1334,7 +1341,7 @@ static void mode_save(void)
 {
 #if SETTINGS_ENABLE_SAVE
 	uint8_t a = (uint8_t)s_vfo_mode[0], b = (uint8_t)s_vfo_mode[1];
-	uint8_t r[CHANNEL_SIZE] = { 'M', a, b, (uint8_t)('M' + a + b), (uint8_t)(s_vfo_mode[0] >> 8), (uint8_t)(s_vfo_mode[1] >> 8) }, was[29];
+	uint8_t r[CHANNEL_SIZE] = { 'M', a, b, (uint8_t)('M' + a + b), (uint8_t)(s_vfo_mode[0] >> 8), (uint8_t)(s_vfo_mode[1] >> 8) }, was[31];   /* Cannoli: was[29] */
 	bool same = true;
 
 	for (unsigned i = 0; i < K_COUNT; i++)
@@ -1350,6 +1357,8 @@ static void mode_save(void)
 	r[26] = 'V';
 	r[27] = s_skip_time;
 	r[28] = 'T';
+	r[29] = s_sig_style;                 /* Cannoli: SIG METER */
+	r[30] = 'G';
 	EXTFLASH_Read(MODE_REC, was, sizeof was);
 	for (unsigned i = 0; i < sizeof was; i++)
 		same = same && was[i] == r[i];

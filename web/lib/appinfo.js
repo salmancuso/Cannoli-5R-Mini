@@ -10,7 +10,7 @@ export const APPS = [
     news: { '2.0': 'Now an app of its own instead of part of the system' } },
   { id: 1, sw: 'ENABLE_APP_WEATHER', name: 'WEATHER', title: 'Weather', cat: 'Listen', img: 'app_weather',
     text: 'The NOAA and Canadian weather channels. It finds the strongest one when you open it.',
-    news: { '1.1': 'Picks the strongest channel reliably: reads each one three times.', '1.2': 'Cannoli: a QUAL bar shows how clean the station is' } },
+    news: { '1.1': 'Picks the strongest channel reliably: reads each one three times.' } },
   { id: 2, sw: 'ENABLE_APP_HEARD', name: 'HEARD', title: 'Heard', cat: 'Tools', img: 'app_heard',
     text: 'What you received last: where, for how long and how long ago. Pick one to go there.' },
   { moved: true, id: 3, sw: 'ENABLE_APP_SPECTRUM', name: 'SPECTRUM', title: 'Spectrum', cat: 'Tools', img: 'app_spectrum',

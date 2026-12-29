@@ -21,7 +21,6 @@ static const uint32_t FREQ[NCH] = { 16255000u, 16240000u, 16247500u, 16242500u, 
 
 static uint8_t  s_ch;
 static uint16_t s_level, s_ms;
-static uint8_t  s_quality;               /* Cannoli: 1..100 from RADIO_Quality, for the QUAL bar */
 
 static void draw(bool full)
 {
@@ -54,16 +53,6 @@ static void draw(bool full)
 		ST7735S_FillRect(2, 82, (uint8_t)bars, 8, COLOR_RX);
 	if (bars < 124)
 		ST7735S_FillRect((uint8_t)(2 + bars), 82, (uint8_t)(124 - bars), 8, COLOR_FAINT);
-	/* Cannoli: how clean the station is, under the signal bar and drawn the same smooth way: green clean, yellow
-	 * fair, red noisy (Sal, 2026-12-28) */
-	if (full)
-		UI_PrintString("QUAL", 2, 92, COLOR_DIM, COLOR_BG, 1);
-	bars = (int)s_quality * 96 / 100;
-	if (bars)
-		ST7735S_FillRect(30, 92, (uint8_t)bars, 8,
-		                 s_quality >= 70u ? COLOR_RX : s_quality >= 40u ? COLOR_WARN : COLOR_TX);
-	if (bars < 96)
-		ST7735S_FillRect((uint8_t)(30 + bars), 92, (uint8_t)(96 - bars), 8, COLOR_FAINT);
 }
 
 static void tune(int ch)
@@ -71,7 +60,6 @@ static void tune(int ch)
 	s_ch = (uint8_t)((ch + NCH) % NCH);
 	RADIO_ProbeListen(FREQ[s_ch]);
 	s_level = RADIO_ProbeLevel();
-	s_quality = RADIO_Quality();             /* Cannoli */
 }
 
 /* Each channel read three times, 40 ms to settle the first time (the front end and the AGC change), summed: one
@@ -132,7 +120,6 @@ static AppsResult_t tick(bool full)
 	if (now) {
 		s_ms = 0;
 		s_level = RADIO_ProbeLevel();
-		s_quality = RADIO_Quality();         /* Cannoli */
 	}
 	if (now || full)
 		draw(full);
