@@ -62,6 +62,7 @@ bool         RADIO_CwKey(bool tone, uint16_t level, uint16_t *raw);   /* CW keye
 RadioState_t RADIO_State(void);
 uint16_t     RADIO_Rssi(void);             /* last raw RSSI (dBm = raw / 2 - 160) */
 uint8_t      RADIO_Quality(void);          /* Cannoli: how clean the signal is, 1..100, from the chip's noise reading */
+uint8_t      RADIO_Noise(void);            /* Cannoli: that noise reading itself, averaged (0-127), for calibration */
 bool         RADIO_IsAm(void);
 uint16_t     RADIO_Step(void);              /* gVfo's tuning step, 10 Hz units: a 25th of its step in USB */
 extern bool  gRadioAmFix;                   /* AM FIX: the gain held where the AM demodulator isn't overloaded (app.c) */

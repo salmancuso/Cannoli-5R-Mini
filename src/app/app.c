@@ -278,6 +278,8 @@ static uint8_t  s_skip_time;             /* 0 session, 1/2/3 = 5/10/15 minutes; 
 static bool     s_one;                   /* WATCH MODE SINGLE VFO: the main screen shows the active side only (MODE_REC 25) */
 /* Cannoli: the single view is on screen (as main_view sets v->single); A/B is the bank key there (D1) */
 static bool cannoli_single(void) { return s_one && !gStock.raw[SET_DUAL_WATCH]; }
+#define CANNOLI_DTMF_QUAL 70u            /* Cannoli: DTMF heard only shown at this QUAL or better (green) */
+#define CANNOLI_QUAL_DEBUG 1             /* Cannoli: 1 = calibration build, the raw noise where QUAL is written */
 static uint16_t s_mode[2];               /* each side's mode now: the VFO's, or its channel's */
 static uint16_t s_vfo_mode[2];           /* each side's VFO mode, kept in MODE_REC */
 static uint16_t s_dw_said;               /* the mode "DW PAUSED" was said for */
@@ -458,6 +460,9 @@ static void dtmf_tick(void)
 {
 	char c = RADIO_DtmfPoll();
 	uint8_t hang = gStock.raw[0x39] > 7 ? 7 : gStock.raw[0x39];
+
+	if (c && RADIO_Quality() < CANNOLI_DTMF_QUAL)
+		c = 0;                           /* Cannoli: a noisy signal makes false codes (NOAA gave "A", "AD"): clean only */
 
 	if (c) {
 		if (s_dtmf_len >= 16)
@@ -730,7 +735,7 @@ static void side_view(UiSide_t *u, uint8_t n, const Vfo_t *vf, bool mr, int ch, 
 		u->tone_mode = UI_TMODE_SPLIT;
 	u->state = UI_STATE_IDLE;
 	u->meter = -1;
-	u->sig = u->sig_peak = u->quality = 0;   /* Cannoli: main_view fills them for the side receiving */
+	u->sig = u->sig_peak = u->quality = u->noise_dbg = 0;   /* Cannoli: main_view fills them for the side receiving */
 	since_text(u, vf->freq, mr ? ch : -1);
 }
 
@@ -897,6 +902,7 @@ static void main_view(UiMain_t *v)
 				s_sig_kept[1] = u->sig;
 			u->sig_peak = s_sig_kept[1];
 			u->quality = BCAST_On() ? 0u : RADIO_Quality();
+			u->noise_dbg = CANNOLI_QUAL_DEBUG && !BCAST_On() ? (uint8_t)(RADIO_Noise() + 1u) : 0u;
 		} else
 			s_sig_kept[1] = 0;               /* a new reception starts with no peak */
 		if (!s_peek) {

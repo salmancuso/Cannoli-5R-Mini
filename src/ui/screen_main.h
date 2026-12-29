@@ -55,6 +55,7 @@ typedef struct {
 	uint8_t  sig;           /* 0..100: the signal from -130 to -40 dBm, as WEATHER's bar (UI_SigLevel) */
 	uint8_t  sig_peak;      /* the strongest sig of this transmission; 0 = none */
 	uint8_t  quality;       /* 1..100: how clean the signal is (RADIO_Quality); 0 = not shown */
+	uint8_t  noise_dbg;     /* calibration builds: 1 + the chip's raw noise, shown where QUAL is written; 0 = the label */
 } UiSide_t;
 
 /* Cannoli: a raw RSSI (dBm = raw / 2 - 160) as sig's 0..100, -130 to -40 dBm as WEATHER's bar */

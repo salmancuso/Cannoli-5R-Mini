@@ -866,6 +866,8 @@ uint16_t RADIO_Rssi(void) { return s_rssi; }
 /* Cannoli: QUAL (Sal, 2026-12-28): the chip's noise indicator (REG_65, 0-127, low when the signal is clean) as 1..100.
  * A first guess to tune on the air: 4 or less is 100, 56 or more is 1 (the squelch opens under 50, REG_4F 0x3732).
  * Probing (WEATHER), the receiver is parked and the main loop does not read it: read it now. */
+uint8_t RADIO_Noise(void) { return (uint8_t)(s_noise8 / 8u); }
+
 uint8_t RADIO_Quality(void)
 {
 	unsigned n = s_probe ? (s_listen ? BK4819_GetNoise() : 127u) : s_noise8 / 8u;

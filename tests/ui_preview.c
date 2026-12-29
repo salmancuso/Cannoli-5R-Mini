@@ -307,6 +307,20 @@ int main(int argc, char **argv)
 				snprintf(path, sizeof path, "%s/%s.ppm", dir, R[i].file);
 				dump(path);
 			}
+			/* Cannoli: a notice while receiving, and a calibration build's raw noise in the label's place */
+			r.side[0].sig = 70; r.side[0].sig_peak = 80; r.side[0].quality = 45;
+			strcpy(r.bottom, "DTMF A");
+			r.bottom_color = COLOR_WARN;
+			UI_MainDraw(&r, true);
+			snprintf(path, sizeof path, "%s/cannoli_rx_notice.ppm", dir);
+			dump(path);
+			r.bottom[0] = 0;
+			r.bottom_color = COLOR_DIM;
+			r.side[0].noise_dbg = 1 + 23;
+			UI_MainDraw(&r, true);
+			snprintf(path, sizeof path, "%s/cannoli_rx_noise_dbg.ppm", dir);
+			dump(path);
+			r.side[0].noise_dbg = 0;
 			prev = r;
 			prev.side[0].state = UI_STATE_IDLE;
 			prev.side[0].meter = -1; prev.side[0].sig = 0; prev.side[0].sig_peak = 0; prev.side[0].quality = 0;
@@ -317,6 +331,9 @@ int main(int argc, char **argv)
 					now.side[0].sig = RUN[i][0];
 					now.side[0].sig_peak = RUN[i][1];
 					now.side[0].quality = RUN[i][2];
+					if (i == 2 || i == 3)        /* Cannoli: a notice while receiving goes to the tone row */
+						strcpy(now.bottom, i == 2 ? "DTMF A" : "DTMF AD");
+					now.side[0].noise_dbg = i >= 4 ? (uint8_t)(1 + 60 - RUN[i][2] / 2) : 0;
 				} else
 					now = prev;                  /* the signal ends: back to the idle screen */
 				drawn = 0;

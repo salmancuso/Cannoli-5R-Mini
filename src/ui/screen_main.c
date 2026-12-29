@@ -579,9 +579,20 @@ static uint16_t c_quality_color(uint8_t q)
 	return q >= 70u ? COLOR_RX : q >= 40u ? COLOR_WARN : COLOR_TX;
 }
 
-static void c_quality(uint8_t q, bool fresh, uint8_t was)
+static void c_quality(const UiSide_t *s, bool fresh, uint8_t was)
 {
-	if (fresh) {
+	uint8_t q = s->quality;
+
+	if (s->noise_dbg) {                      /* a calibration build: the chip's raw noise in the label's place */
+		char b[8] = "N   ";
+		unsigned n = s->noise_dbg - 1u;
+		b[1] = n >= 100u ? (char)('0' + n / 100u) : ' ';
+		b[2] = n >= 10u ? (char)('0' + n / 10u % 10u) : ' ';
+		b[3] = (char)('0' + n % 10u);
+		if (fresh)
+			ST7735S_FillRect(0, C_MID_Y, LCD_WIDTH, 16, COLOR_BG);
+		UI_PrintString(b, 2, C_MID_Y, COLOR_WARN, COLOR_BG, 2);
+	} else if (fresh) {
 		ST7735S_FillRect(0, C_MID_Y, LCD_WIDTH, 16, COLOR_BG);
 		UI_PrintString("QUAL", 2, C_MID_Y, COLOR_DIM, COLOR_BG, 2);
 	}
@@ -599,16 +610,17 @@ static void c_row(uint8_t y, const char *label, const char *value)
 	c_text(value, (uint8_t)(vw <= 10u ? 126u - 12u * vw : 2u), y, COLOR_TEXT, COLOR_BG, 2);
 }
 
-/* a notice from the app (TX refused, tone match) on the middle row: large when it fits */
-static void c_notice(const char *t, uint16_t color)
+/* a notice from the app (TX refused, tone match, DTMF heard) on row y: large when it fits. The middle row, or the tone
+ * row while receiving, so QUAL stays put (Cannoli, Sal 2026-12-29) */
+static void c_notice(uint8_t y, const char *t, uint16_t color)
 {
 	unsigned n = length(t);
 
-	ST7735S_FillRect(0, C_MID_Y, LCD_WIDTH, 16, COLOR_BG);
+	ST7735S_FillRect(0, y, LCD_WIDTH, 16, COLOR_BG);
 	if (n <= 10u)
-		UI_PrintString(t, 2, C_MID_Y, color, COLOR_BG, 2);
+		UI_PrintString(t, 2, y, color, COLOR_BG, 2);
 	else
-		c_text(t, 2, (uint8_t)(C_MID_Y + 4), color, COLOR_BG, 1);
+		c_text(t, 2, (uint8_t)(y + 4), color, COLOR_BG, 1);
 }
 
 static void c_copy(char *d, const char *s, unsigned n)
@@ -749,7 +761,22 @@ static void draw_cannoli(const UiMain_t *v, bool full)
 	 * the tone row, which stays put so receiving never draws it again */
 	if (full)
 		ST7735S_FillRect(0, C_RULE_Y, LCD_WIDTH, 2, COLOR_BAR);
-	if (full || s->tone_mode != o->tone_mode || differ(s->tone_tx, o->tone_tx) || differ(s->tone_rx, o->tone_rx)) {
+	/* What each row holds, now and as last drawn (Cannoli, Sal 2026-12-29: QUAL never gives way while receiving; a
+	 * notice then takes the tone row for its few seconds). Middle: QUAL, a notice or CH; tone row: a notice or the
+	 * tone. A full draw counts nothing as drawn. */
+	enum { R_NONE, R_QUAL, R_NOTE, R_ROW };
+	bool notice = v->bottom[0] != 0, noticed = s_shown.bottom[0] != 0;
+	bool qual = rx && s->quality > 0, was_qual = was_rx && o->quality > 0;
+	bool note_changed = differ(v->bottom, s_shown.bottom) || v->bottom_color != s_shown.bottom_color;
+	int mid = qual ? R_QUAL : notice ? R_NOTE : R_ROW, low = qual && notice ? R_NOTE : R_ROW;
+	int was_mid = full ? R_NONE : was_qual ? R_QUAL : noticed ? R_NOTE : R_ROW;
+	int was_low = full ? R_NONE : was_qual && noticed ? R_NOTE : R_ROW;
+
+	if (low == R_NOTE) {
+		if (was_low != R_NOTE || note_changed)
+			c_notice(C_TONE_Y, v->bottom, v->bottom_color);
+	} else if (was_low != R_ROW || s->tone_mode != o->tone_mode || differ(s->tone_tx, o->tone_tx)
+	           || differ(s->tone_rx, o->tone_rx)) {
 		if (s->tone_mode == UI_TMODE_SPLIT)   /* different tones each way: just the word */
 			c_row(C_TONE_Y, "TONE", "SPLIT");
 		else {
@@ -757,15 +784,13 @@ static void draw_cannoli(const UiMain_t *v, bool full)
 			c_row(C_TONE_Y, l, c);
 		}
 	}
-	bool notice = v->bottom[0] != 0, noticed = s_shown.bottom[0] != 0;
-	bool qual = rx && s->quality > 0 && !notice, was_qual = !full && was_rx && o->quality > 0 && !noticed;
-	if (notice) {
-		if (full || !noticed || differ(v->bottom, s_shown.bottom) || v->bottom_color != s_shown.bottom_color)
-			c_notice(v->bottom, v->bottom_color);
-	} else if (qual) {
-		if (!was_qual || s->quality != o->quality)
-			c_quality(s->quality, !was_qual, o->quality);
-	} else if (full || noticed || was_qual || vfo != (o->ch == 0) || s->ch != o->ch) {
+	if (mid == R_QUAL) {
+		if (was_mid != R_QUAL || s->quality != o->quality || s->noise_dbg != o->noise_dbg)
+			c_quality(s, was_mid != R_QUAL, o->quality);
+	} else if (mid == R_NOTE) {
+		if (was_mid != R_NOTE || note_changed)
+			c_notice(C_MID_Y, v->bottom, v->bottom_color);
+	} else if (was_mid != R_ROW || vfo != (o->ch == 0) || s->ch != o->ch) {
 		if (vfo)
 			ST7735S_FillRect(0, C_MID_Y, LCD_WIDTH, 16, COLOR_BG);
 		else
