@@ -92,3 +92,21 @@ int ZONES_Next(unsigned z, int n, int dir)
 	}
 	return -1;
 }
+
+/* Cannoli: the bank picker's channel count. Counted from the bitmap, not the u16 the table keeps after the name,
+ * so it is right whichever editor wrote the table. */
+unsigned ZONES_Count(unsigned z)
+{
+	uint8_t b[64];
+	unsigned n = 0;
+
+	if (z >= ZONES_MAX)
+		return 0;
+	for (unsigned at = 0; at < ZONES_BITS_LEN; at += sizeof b) {
+		EXTFLASH_Read(ZONES_BITS + ZONES_BITS_LEN * z + at, b, sizeof b);
+		for (unsigned i = 0; i < sizeof b; i++)
+			for (uint8_t v = b[i]; v; v &= (uint8_t)(v - 1u))
+				n++;
+	}
+	return n;
+}

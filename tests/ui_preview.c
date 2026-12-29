@@ -5,6 +5,7 @@
 #include "driver/extflash.h"
 #include "driver/st7735s.h"
 #include "ui/screen_main.h"
+#include "ui/screen_banks.h"             /* Cannoli: the bank picker */
 #include "ui/screen_menu.h"
 #include "ui/screen_apps.h"
 #include "ui/theme.h"
@@ -101,6 +102,14 @@ bool APP_Heard(int i, Reception_t *h)
 	return true;
 }
 void APP_HeardClear(void) { n_heard = 0; }
+
+/* Cannoli: the bank picker's names, as app.c banks_name gives them (row 0 is ALL) */
+static void bank_name(unsigned row, char out[13])
+{
+	static const char *const N[] = { "ALL", "TROOP 2233", "LOCAL RPT", "SIMPLEX", "NOAA WX", "CAMP", "FINDS",
+	                                 "FIELD DAY", "JOTA COMS", "ARES NET", "HI-SIERRA", "BAY AREA RPT", "MARS" };
+	snprintf(out, 13, "%s", row < sizeof N / sizeof N[0] ? N[row] : "?");
+}
 
 static void dump(const char *path)
 {
@@ -227,6 +236,42 @@ int main(int argc, char **argv)
 			if (memcmp(part, fb, sizeof fb)) { printf("cannoli: TX stop differs from a full draw\n"); bad++; }
 			printf("cannoli TX redraw in pixels: start %u, stop %u (the whole screen is %u)\n", start, stop,
 			       (unsigned)(LCD_WIDTH * LCD_HEIGHT));
+		}
+		{
+			/* Cannoli: the bank picker (ui/screen_banks.h): a few banks, a long list scrolled, and a move drawn
+			 * partly that must end up as a full draw would */
+			static uint16_t part[LCD_HEIGHT][LCD_WIDTH];
+			UiBanks_t b;
+			unsigned moved;
+
+			memset(&b, 0, sizeof b);
+			b.name = bank_name;
+			b.rows = 6; b.current = 1; b.sel = 1; b.top = 0;
+			strcpy(b.right, "12 CH");
+			UI_BanksDraw(&b, true);
+			snprintf(path, sizeof path, "%s/cannoli_banks.ppm", dir);
+			dump(path);
+			b.sel = 0;
+			strcpy(b.right, "71 CH");
+			UI_BanksDraw(&b, true);
+			snprintf(path, sizeof path, "%s/cannoli_banks_all.ppm", dir);
+			dump(path);
+			b.rows = 13; b.current = 2; b.sel = 10;
+			b.top = UI_BanksTop(b.sel, 0);
+			strcpy(b.right, "8 CH");
+			UI_BanksDraw(&b, true);
+			snprintf(path, sizeof path, "%s/cannoli_banks_scrolled.ppm", dir);
+			dump(path);
+			drawn = 0;
+			b.sel = 9;
+			b.top = UI_BanksTop(b.sel, b.top);
+			strcpy(b.right, "125 CH");
+			UI_BanksDraw(&b, false);
+			moved = drawn;
+			memcpy(part, fb, sizeof fb);
+			UI_BanksDraw(&b, true);
+			if (memcmp(part, fb, sizeof fb)) { printf("cannoli: bank picker move differs from a full draw\n"); bad++; }
+			printf("cannoli bank picker move in pixels: %u\n", moved);
 		}
 	}
 	{

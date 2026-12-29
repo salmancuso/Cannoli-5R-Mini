@@ -30,5 +30,7 @@ bool ZONES_Has(unsigned z, unsigned n);
 /* The next / previous filled channel of zone z from n (wrapping; n may be -1 or outside the zone), or -1 if the zone
  * has none. */
 int  ZONES_Next(unsigned z, int n, int dir);
+/* Cannoli: how many channels zone z has (the bits set in its bitmap), for the bank picker. Reads 128 bytes. */
+unsigned ZONES_Count(unsigned z);
 
 #endif

@@ -72,6 +72,7 @@
 #include "store/name.h"
 #include "ui/userfont.h"
 #include "ui/splash_art.h"          /* Cannoli: the cannoli on the power-on splash */
+#include "ui/screen_banks.h"        /* Cannoli: the bank picker */
 #include "driver/gpio.h"
 #include "driver/io.h"
 #include "driver/irq.h"
@@ -101,7 +102,8 @@
 #endif
 
 
-typedef enum { SCREEN_MAIN, SCREEN_MENU, SCREEN_ABOUT, SCREEN_APP, SCREEN_HELP } Screen_t;
+typedef enum { SCREEN_MAIN, SCREEN_MENU, SCREEN_ABOUT, SCREEN_APP, SCREEN_HELP,
+               SCREEN_BANKS /* Cannoli: the bank picker */ } Screen_t;
 
 static Screen_t s_screen;
 static bool     s_redraw = true;         /* whole screen */
@@ -274,6 +276,8 @@ static int ch_next(int n, int dir)       /* CHANNEL_Next, within the active side
 #define MODE_REC (STORE_LO + 8u * 32u)
 static uint8_t  s_skip_time;             /* 0 session, 1/2/3 = 5/10/15 minutes; MODE_REC 27-28 */
 static bool     s_one;                   /* WATCH MODE SINGLE VFO: the main screen shows the active side only (MODE_REC 25) */
+/* Cannoli: the single view is on screen (as main_view sets v->single); A/B is the bank key there (D1) */
+static bool cannoli_single(void) { return s_one && !gStock.raw[SET_DUAL_WATCH]; }
 static uint16_t s_mode[2];               /* each side's mode now: the VFO's, or its channel's */
 static uint16_t s_vfo_mode[2];           /* each side's VFO mode, kept in MODE_REC */
 static uint16_t s_dw_said;               /* the mode "DW PAUSED" was said for */
@@ -692,6 +696,8 @@ static void side_view(UiSide_t *u, uint8_t n, const Vfo_t *vf, bool mr, int ch, 
 	u->bank[0] = 0;
 	if (mr && ch >= 0 && zone_of(n))
 		ZONES_Name(zone_of(n) - 1u, u->bank);   /* ZONES_NAME_LEN + 1 = 13 = sizeof bank */
+	else if (mr && ch >= 0 && s_zones)
+		copy_text(u->bank, "ALL", sizeof u->bank);   /* Cannoli: banks exist, none chosen ("MEMORY" when none exist) */
 	u->tone_kind = UI_TONE_NONE;
 	u->tone[0] = 0;
 	if (rk != TONE_NONE || tk != TONE_NONE) {
@@ -1025,7 +1031,7 @@ enum { M_AB, M_DW, M_MEM, M_SCAN, M_SCANMODE, M_SQL, M_VOL, M_STEP, M_BW, M_MOD,
 static const char *const MENU_NAMES[M_SET0] = {
 	"A/B", "WATCH MODE", "MEMORY", "SCAN", "SCAN MODE", "SQUELCH", "VOLUME", "STEP", "BANDWIDTH", "MODULATION",
 	"RX TONE", "TX TONE", "SHIFT", "OFFSET", "TX POWER", "TONE SCAN", "TSCAN SAVE", "SAVE CH", "DEL CH", "SCAN ADD",
-	"CH NAME", "FREQUENCY", "HOME APP", "", "RADIO NAME", "ZONE",
+	"CH NAME", "FREQUENCY", "HOME APP", "", "RADIO NAME", "BANK" /* Cannoli (D6): was "ZONE" */,
 };
 
 /* Settings with a menu row each, kept in one byte: a list of names, or a number shown as add + mul x value with a unit
@@ -1630,7 +1636,7 @@ static const char *menu_value(int i, char *b)
 		return HOME_NameAt(HOME_Index());
 	case M_ZONE:
 		if (!s_zones)
-			return "NO ZONES";
+			return "NO BANKS";           /* Cannoli (D6): was "NO ZONES" */
 		if (!s_mr)
 			return "VFO: NONE";
 		if (!zone_of(s_active))
@@ -2663,10 +2669,106 @@ static bool key_fn(KEY_Code_t k, bool held)
 	}
 }
 
+/* ---- Cannoli: banks (docs/CANNOLI-KEYS-MENUS.md D1). In single view and memory mode, A/B tapped goes to the next bank
+ * that has a channel (ALL after the last), and held opens the bank picker (ui/screen_banks.h): UP/DOWN or A/B move,
+ * MENU chooses, EXIT goes back. Banks are upstream's zones (store/zones.h), written by the web CPS or Codeplug Studio. */
+static UiBanks_t s_banks;
+static uint16_t  s_banks_all;            /* ALL's count: the filled channels, counted when the picker opens */
+static bool      s_banks_dirty;          /* the highlight moved: draw what changed */
+
+static void banks_name(unsigned row, char out[13])
+{
+	if (row)
+		ZONES_Name(row - 1u, out);
+	else
+		copy_text(out, "ALL", 13);
+}
+
+static void banks_right(void)            /* "57 CH": the highlighted row's channels */
+{
+	unsigned n = s_banks.sel ? ZONES_Count(s_banks.sel - 1u) : s_banks_all;
+	char *p = s_banks.right;
+
+	if (n > 999u)
+		n = 999u;
+	if (n >= 100u)
+		*p++ = (char)('0' + n / 100u);
+	if (n >= 10u)
+		*p++ = (char)('0' + n / 10u % 10u);
+	*p++ = (char)('0' + n % 10u);
+	*p++ = ' ';
+	*p++ = 'C';
+	*p++ = 'H';
+	*p = 0;
+}
+
+static void banks_open(void)
+{
+	s_banks_all = 0;
+	for (int n = CHANNEL_Next(-1, +1), first = n; n >= 0; ) {   /* as SYSTEM INFO counts them */
+		s_banks_all++;
+		n = CHANNEL_Next(n, +1);
+		if (n == first || n < 0)
+			break;
+	}
+	s_banks.rows = (uint8_t)(1u + s_zones);
+	s_banks.current = (uint8_t)zone_of(s_active);
+	s_banks.sel = s_banks.current;
+	s_banks.top = UI_BanksTop(s_banks.sel, 0);
+	s_banks.name = banks_name;
+	banks_right();
+	go(SCREEN_BANKS);
+}
+
+static void banks_key(KEY_Code_t k)
+{
+	k = KEY_BASE(k);
+	if (k == KEY_ACT_UP || k == KEY_ACT_DOWN || k == KEY_ACT_AB) {
+		int dir = k == KEY_ACT_UP ? -1 : +1;
+		s_banks.sel = (uint8_t)((s_banks.sel + s_banks.rows + dir) % s_banks.rows);
+		s_banks.top = UI_BanksTop(s_banks.sel, s_banks.top);
+		banks_right();
+		s_banks_dirty = true;
+	} else if (k == KEY_ACT_MENU) {
+		if (APP_ZoneSet(s_banks.sel))    /* checks, moves to a channel of the bank, saves */
+			go(SCREEN_MAIN);
+		else
+			RADIO_Beep(400, 120);        /* a bank with no channels */
+	} else if (k == KEY_ACT_EXIT)
+		go(SCREEN_MAIN);
+}
+
+static void draw_banks(void)
+{
+	UI_BanksDraw(&s_banks, s_redraw);
+	s_banks_dirty = false;
+}
+
+static void bank_key(bool held)          /* A/B on the main screen in single view */
+{
+	if (!s_mr)
+		note("MEMORY ONLY", COLOR_WARN);
+	else if (held)
+		banks_open();                    /* with no banks it lists ALL only */
+	else if (!s_zones)
+		note("NO BANKS", COLOR_WARN);
+	else {
+		menu_change(M_ZONE, +1);         /* the next bank with a channel, and ALL */
+#if SETTINGS_ENABLE_SAVE
+		save_soon();
+#endif
+	}
+}
+
 static void key_main(KEY_Code_t k)
 {
 	int d;
 
+	/* Cannoli (D1): A/B is the bank key in single view; F then A/B is still REVERSE */
+	if (KEY_BASE(k) == KEY_ACT_AB && cannoli_single() && !s_fkey && !s_entry_len && !s_tscan && !SCAN_Active()) {
+		bank_key(KEY_IS_LONG(k));
+		return;
+	}
 	if (KEY_IS_LONG(k) && !s_entry_len && !s_tscan && !SCAN_Active()) {
 		key_fn(KEY_BASE(k), true);
 		return;
@@ -3887,6 +3989,8 @@ static bool key_holds(KEY_Code_t k)
 		return true;
 	if (s_screen == SCREEN_MENU && k == KEY_ACT_EXIT)
 		return menu_on_app() && !s_menu_del && !s_menu_num_len;
+	if (s_screen == SCREEN_MAIN && k == KEY_ACT_AB && cannoli_single())
+		return true;                     /* Cannoli: held A/B opens the bank picker in single view */
 	return s_screen == SCREEN_MAIN && (KEY_Digit(k) >= 0 || k == KEY_HASH || (k == KEY_ACT_AB && s_key_act[K_AB])
 	                                   || (k == KEY_ACT_VM && s_key_act[K_VM]) || (k == KEY_ACT_MENU && s_key_act[K_MENU]));
 }
@@ -3982,6 +4086,9 @@ static void help_close(void)
 }
 
 static const char HELP_MAIN[] =
+	"SINGLE VIEW:\n"                     /* Cannoli (D1) */
+	"A/B  NEXT BANK\n"
+	"HOLD A/B  BANKS\n"
 	"HOLD, OR F THEN KEY:\n"
 	"1  STEP\n"
 	"2  A/B\n"
@@ -6115,6 +6222,9 @@ void APP_Tick(void)
 				s_help_top++;
 				s_redraw = true;
 			}
+		} else if (s_screen == SCREEN_BANKS) {   /* Cannoli: the bank picker */
+			s_fkey = false;
+			banks_key(k);
 		} else if (k == KEY_HASH && !gTextActive)
 			s_fkey = !s_fkey;                    /* F; while typing (ui/textentry.h) # is the field's letters/numbers */
 		else if (s_screen == SCREEN_MAIN)
@@ -6237,7 +6347,10 @@ void APP_Tick(void)
 		draw_about();
 	else if (s_redraw && s_screen == SCREEN_HELP)
 		draw_help();
-	else if (s_redraw && s_screen != SCREEN_HELP)
+	else if (s_screen == SCREEN_BANKS) {   /* Cannoli: the bank picker */
+		if (s_redraw || s_banks_dirty)
+			draw_banks();
+	} else if (s_redraw && s_screen != SCREEN_HELP)
 		draw_menu();
 	if (!s_asleep && s_screen != SCREEN_MAIN)
 		UI_StatusRefresh();
