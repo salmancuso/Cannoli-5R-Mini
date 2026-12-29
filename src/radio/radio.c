@@ -140,6 +140,7 @@ static uint16_t s_cw_sig_ms;             /* left of the time the chip's squelch 
 static void beep_end(void);
 static void roger_tick(void);
 static bool     s_probe;       /* the spectrum has the receiver (RADIO_ProbeBegin) */
+static uint16_t s_noise8;      /* Cannoli: the noise indicator averaged, in 8ths (RADIO_Quality) */
 
 static void rx_squelch_reset(void)
 {
@@ -793,6 +794,10 @@ void RADIO_Tick(void)
 	if (s_state == RADIO_TX || s_beep_ms || s_rx_asleep || s_probe)   /* off while a beep plays, asleep, probing */
 		return;
 	s_rssi = BK4819_GetRSSI();
+	{                                    /* Cannoli: the noise for RADIO_Quality, averaged over about 8 reads */
+		uint8_t n = BK4819_GetNoise();
+		s_noise8 = s_noise8 ? (uint16_t)(s_noise8 - s_noise8 / 8u + n) : (uint16_t)(n * 8u);
+	}
 	demod(demod_of());                   /* AM FIX turned on or off */
 	if (s_demod == D_FIX)
 		am_fix();
@@ -857,6 +862,16 @@ char RADIO_DtmfPoll(void)
 	return c < 0 ? 0 : MAP[c & 15];
 }
 uint16_t RADIO_Rssi(void) { return s_rssi; }
+
+/* Cannoli: QUAL (Sal, 2026-12-28): the chip's noise indicator (REG_65, 0-127, low when the signal is clean) as 1..100.
+ * A first guess to tune on the air: 4 or less is 100, 56 or more is 1 (the squelch opens under 50, REG_4F 0x3732).
+ * Probing (WEATHER), the receiver is parked and the main loop does not read it: read it now. */
+uint8_t RADIO_Quality(void)
+{
+	unsigned n = s_probe ? (s_listen ? BK4819_GetNoise() : 127u) : s_noise8 / 8u;
+
+	return (uint8_t)(n <= 4u ? 100u : n >= 56u ? 1u : 100u - (n - 4u) * 99u / 52u);
+}
 
 /* ------------------------------------------------------------------------------------------- transmit
  * Only where the TX lock allows (radio/txlock.h; the amateur bands by default, AGENTS.md rule 5), and only through

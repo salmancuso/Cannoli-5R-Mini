@@ -419,17 +419,19 @@ static void draw_mic(int8_t lit, uint8_t x0)
  *   y 0-10    status bar, as upstream; red with ON THE AIR while transmitting
  *   y 13      bank line, 2x, blue ("TROOP 2233"; "VFO" in VFO mode)
  *   y 30      the big line, 3x: the channel's name (first 7 characters), or the frequency in VFO mode, or typed digits
- *   y 55      the frequency, 2x (memory mode): white, green receiving, red transmitting
- *   y 73      tags as 2x pills (mode, N, power, RX ONLY, squelch); a 14-bar signal meter while receiving
- *   y 93      a rule, then the panel: two 2x rows at y 96 and y 112 (tone, shift or channel; notices in place)
+ *   y 55      the frequency, 2x (memory mode) and + or - for a repeater (nothing for simplex): white, green
+ *             receiving, red transmitting; in VFO mode "SHIFT +" / "SHIFT -" (Cannoli, Sal 2026-12-28)
+ *   y 73      tags as 2x pills (mode, N, RX ONLY, squelch); while receiving SIG and its smooth bar
+ *   y 92      the middle row: CH 005 (blank in VFO mode); QUAL and its smooth bar while receiving; notices
+ *   y 109     a rule, then the tone row at y 112 (TONE 151.4, TSQ 100.0, DCS 023N, TONE SPLIT)
  * Each part is drawn again only when what it shows has changed (the LCD is slow). */
 #define C_BANK_Y   13u
 #define C_BIG_Y    30u
 #define C_FREQ_Y   55u
 #define C_TAGS_Y   73u
-#define C_RULE_Y   93u
-#define C_ROW1_Y   96u
-#define C_ROW2_Y   112u
+#define C_MID_Y    92u                   /* Cannoli: the meters stacked (Sal, 2026-12-28); were two rows at 96, 112 */
+#define C_RULE_Y   109u
+#define C_TONE_Y   112u
 
 static bool s_cannoli_shown;            /* the last full draw was the Cannoli single view */
 
@@ -459,6 +461,7 @@ static char *c_freq(char *b, uint32_t f)
 }
 
 /* "+0.600" from an offset in 10 Hz units */
+__attribute__((unused))                 /* Cannoli: the offset is no longer shown (Sal, 2026-12-28) */
 static char *c_offset(char *b, int8_t shift, uint32_t off)
 {
 	char *p = b;
@@ -512,24 +515,77 @@ static void c_tags(const UiSide_t *s)
 
 	ST7735S_FillRect(0, C_TAGS_Y, LCD_WIDTH, 18, COLOR_BG);
 	sq[2] = (char)('0' + s->squelch % 10u);
-	x = c_pill(x, mode, COLOR_INFO);
+	/* Cannoli (Sal, 2026-12-28): plain FM is the norm, so no FM tag, and the power letter moved up after the
+	 * frequency; only what is out of the ordinary is tagged here. Was: the mode always, then H or L. */
+	if (s->wfm || s->mode[0] || s->am)
+		x = c_pill(x, mode, COLOR_INFO);
 	if (s->narrow && !s->am && !s->wfm && x + 15u <= sq_x)
 		x = c_pill(x, "N", COLOR_INFO);
-	if (!s->wfm && x + 15u <= sq_x)
-		x = c_pill(x, s->high_power ? "H" : "L", s->high_power ? COLOR_WARN : COLOR_INFO);
 	if (s->rx_only && x + 27u <= sq_x)
 		c_pill(x, "RX", COLOR_TX);
 	if (!s->wfm)
 		c_pill(sq_x, sq, COLOR_TEXT);
 }
 
-static void c_meter(int8_t lit)
-{
-	unsigned n = lit > 0 ? (unsigned)lit * 14u / UI_METER_BARS : 0u;
+/* Cannoli: smooth bars, as WEATHER's (Sal, 2026-12-28: no chunks): 70 columns right of a 2x label. Column i takes the
+ * level's colour up to the level, white for a 2-column peak mark held above it, faint after. Only the runs of columns
+ * whose colour changed are drawn again, and nothing is cleared first, so a bar never flickers. */
+#define C_BAR_X 56u
+#define C_BAR_W 70u
 
-	ST7735S_FillRect(0, C_TAGS_Y, LCD_WIDTH, 18, COLOR_BG);
-	for (unsigned i = 0; i < 14; i++)
-		ST7735S_FillRect((uint8_t)(2 + i * 9), (uint8_t)(C_TAGS_Y + 3), 7, 12, i < n ? COLOR_RX : COLOR_FAINT);
+static uint16_t c_bar_col(unsigned i, uint8_t level, uint8_t peak, uint16_t lit)
+{
+	unsigned w = level * C_BAR_W / 100u, p = peak * C_BAR_W / 100u;
+
+	if (i < w)
+		return lit;
+	if (p > w + 1u && i + 2u >= p && i < p)
+		return COLOR_TEXT;
+	return COLOR_FAINT;
+}
+
+static void c_bar(uint8_t y, uint8_t level, uint8_t peak, uint16_t lit, bool fresh, uint8_t was, uint8_t was_peak,
+                  uint16_t was_lit)
+{
+	for (unsigned i = 0; i < C_BAR_W; ) {
+		uint16_t c = c_bar_col(i, level, peak, lit);
+		unsigned j = i + 1u;
+		if (!fresh && c == c_bar_col(i, was, was_peak, was_lit)) {
+			i++;
+			continue;
+		}
+		while (j < C_BAR_W && c_bar_col(j, level, peak, lit) == c
+		       && (fresh || c != c_bar_col(j, was, was_peak, was_lit)))
+			j++;
+		ST7735S_FillRect((uint8_t)(C_BAR_X + i), y, (uint8_t)(j - i), 12, c);
+		i = j;
+	}
+}
+
+/* Cannoli: SIG and its smooth bar with the peak mark, lined up with QUAL under it */
+static void c_meter(const UiSide_t *s, const UiSide_t *o, bool fresh)
+{
+	if (fresh) {
+		ST7735S_FillRect(0, C_TAGS_Y, LCD_WIDTH, 18, COLOR_BG);
+		UI_PrintString("SIG", 2, (uint8_t)(C_TAGS_Y + 1), COLOR_DIM, COLOR_BG, 2);
+	}
+	c_bar((uint8_t)(C_TAGS_Y + 3), s->sig, s->sig_peak, COLOR_RX, fresh, o->sig, o->sig_peak, COLOR_RX);
+}
+
+/* Cannoli: the QUAL bar on the middle row while receiving, under SIG: green when the signal is clean, yellow when
+ * it is fair, red when it is noisy */
+static uint16_t c_quality_color(uint8_t q)
+{
+	return q >= 70u ? COLOR_RX : q >= 40u ? COLOR_WARN : COLOR_TX;
+}
+
+static void c_quality(uint8_t q, bool fresh, uint8_t was)
+{
+	if (fresh) {
+		ST7735S_FillRect(0, C_MID_Y, LCD_WIDTH, 16, COLOR_BG);
+		UI_PrintString("QUAL", 2, C_MID_Y, COLOR_DIM, COLOR_BG, 2);
+	}
+	c_bar((uint8_t)(C_MID_Y + 3), q, 0, c_quality_color(q), fresh, was, 0, c_quality_color(was));
 }
 
 /* one panel row: a dim label at the left and a white value at the right, or the value alone if both don't fit */
@@ -543,16 +599,16 @@ static void c_row(uint8_t y, const char *label, const char *value)
 	c_text(value, (uint8_t)(vw <= 10u ? 126u - 12u * vw : 2u), y, COLOR_TEXT, COLOR_BG, 2);
 }
 
-/* a notice from the app (TX refused, saved, tone match, TX timer) on the second panel row: large when it fits */
+/* a notice from the app (TX refused, tone match) on the middle row: large when it fits */
 static void c_notice(const char *t, uint16_t color)
 {
 	unsigned n = length(t);
 
-	ST7735S_FillRect(0, C_ROW2_Y, LCD_WIDTH, 16, COLOR_BG);
+	ST7735S_FillRect(0, C_MID_Y, LCD_WIDTH, 16, COLOR_BG);
 	if (n <= 10u)
-		UI_PrintString(t, 2, C_ROW2_Y, color, COLOR_BG, 2);
+		UI_PrintString(t, 2, C_MID_Y, color, COLOR_BG, 2);
 	else
-		c_text(t, 2, (uint8_t)(C_ROW2_Y + 4), color, COLOR_BG, 1);
+		c_text(t, 2, (uint8_t)(C_MID_Y + 4), color, COLOR_BG, 1);
 }
 
 static void c_copy(char *d, const char *s, unsigned n)
@@ -650,56 +706,70 @@ static void draw_cannoli(const UiMain_t *v, bool full)
 			c_text(t, 2, (uint8_t)(C_BIG_Y + 4), col, COLOR_BG, 2);   /* the first 10 characters, until NAME SCROLL */
 	}
 
-	/* the frequency under the name (memory mode) */
-	if (full || vfo != (o->ch == 0) || (!vfo && (s->freq != o->freq || s->state != o->state))) {
+	/* the frequency under the name (memory mode), then + or - for a repeater (nothing for simplex) and the power
+	 * letter, H in yellow or L in blue (Cannoli, Sal 2026-12-28). In VFO mode the frequency is the big line, full at
+	 * 3x, so the sign and the letter sit at the right of this line instead. Broadcast FM and receive-only channels: no letter. */
+	if (full || vfo != (o->ch == 0) || s->shift != o->shift || s->high_power != o->high_power || s->wfm != o->wfm
+	    || s->rx_only != o->rx_only || (!vfo && (s->freq != o->freq || s->state != o->state))) {
+		const char *pw = s->wfm || s->rx_only ? "" : s->high_power ? "H" : "L";   /* none where it can't transmit */
+		uint16_t pc = s->high_power ? COLOR_WARN : COLOR_INFO;
+		unsigned n = (s->shift ? 1u : 0u) + (pw[0] ? 1u : 0u), x, gap = 6u;
 		ST7735S_FillRect(0, C_FREQ_Y, LCD_WIDTH, 16, COLOR_BG);
-		if (!vfo)
+		if (!vfo) {
 			/* while transmitting, the frequency really sent on: the repeater shift applied */
 			c_text(c_freq(b, tx && s->shift ? (s->shift > 0 ? s->freq + s->offset : s->freq - s->offset) : s->freq),
 			       2, C_FREQ_Y, fc, COLOR_BG, 2);
+			x = 2u + 12u * length(b);
+			if (x + 18u * n > LCD_WIDTH)
+				gap = 3u;                    /* "462.5625 + H" fits with the smaller gap */
+			if (x + (12u + gap) * n > LCD_WIDTH)
+				n = 0;                       /* a 9-digit frequency: no room */
+			x += gap;
+		} else                               /* right-aligned */
+			x = n ? LCD_WIDTH - 2u - 12u * n - gap * (n - 1u) : LCD_WIDTH;
+		if (n && s->shift) {
+			UI_PrintString(s->shift > 0 ? "+" : "-", (uint8_t)x, C_FREQ_Y, COLOR_INFO, COLOR_BG, 2);
+			x += 12u + gap;
+		}
+		if (n && pw[0])
+			UI_PrintString(pw, (uint8_t)x, C_FREQ_Y, pc, COLOR_BG, 2);
 	}
 
 	/* tags, or the signal meter while receiving */
 	bool rx = s->state == UI_STATE_RX, was_rx = o->state == UI_STATE_RX;
 	if (rx) {
-		if (full || !was_rx || s->meter != o->meter)
-			c_meter(s->meter);
+		if (full || !was_rx || s->sig != o->sig || s->sig_peak != o->sig_peak)
+			c_meter(s, o, full || !was_rx);  /* Cannoli: smooth, with the peak; what changed only */
 	} else if (full || was_rx || s->am != o->am || s->narrow != o->narrow || s->wfm != o->wfm
 	           || s->high_power != o->high_power || s->squelch != o->squelch || differ(s->mode, o->mode)
 	           || s->rx_only != o->rx_only)
 		c_tags(s);
 
-	/* the panel */
+	/* the panel (Cannoli, Sal 2026-12-28): the middle row (CH, or QUAL while receiving, or a notice), a rule, and
+	 * the tone row, which stays put so receiving never draws it again */
 	if (full)
 		ST7735S_FillRect(0, C_RULE_Y, LCD_WIDTH, 2, COLOR_BAR);
-	bool split = s->tone_mode == UI_TMODE_SPLIT;
-	bool row_changed = full || vfo != (o->ch == 0) || s->shift != o->shift || s->offset != o->offset
-	                   || s->tone_mode != o->tone_mode || differ(s->tone_tx, o->tone_tx)
-	                   || differ(s->tone_rx, o->tone_rx) || s->ch != o->ch;
-	if (row_changed) {
-		if (split)                       /* different tones each way: TX here, RX on the second row */
-			c_row(C_ROW1_Y, "TX", s->tone_tx[0] ? s->tone_tx : "OFF");
-		else if (vfo)
-			c_row(C_ROW1_Y, "RPT", s->shift ? c_offset(b, s->shift, s->offset) : "OFF");   /* "SHIFT +0.600" is too wide */
+	if (full || s->tone_mode != o->tone_mode || differ(s->tone_tx, o->tone_tx) || differ(s->tone_rx, o->tone_rx)) {
+		if (s->tone_mode == UI_TMODE_SPLIT)   /* different tones each way: just the word */
+			c_row(C_TONE_Y, "TONE", "SPLIT");
 		else {
 			const char *l = c_tone(c, s);
-			c_row(C_ROW1_Y, l, c);
+			c_row(C_TONE_Y, l, c);
 		}
 	}
 	bool notice = v->bottom[0] != 0, noticed = s_shown.bottom[0] != 0;
+	bool qual = rx && s->quality > 0 && !notice, was_qual = !full && was_rx && o->quality > 0 && !noticed;
 	if (notice) {
 		if (full || !noticed || differ(v->bottom, s_shown.bottom) || v->bottom_color != s_shown.bottom_color)
 			c_notice(v->bottom, v->bottom_color);
-	} else if (row_changed || noticed) {
-		if (split)
-			c_row(C_ROW2_Y, "RX", s->tone_rx[0] ? s->tone_rx : "OFF");
-		else if (vfo) {
-			const char *l = c_tone(c, s);
-			c_row(C_ROW2_Y, l, c);
-		} else if (s->shift)
-			c_row(C_ROW2_Y, "RPT", c_offset(b, s->shift, s->offset));
+	} else if (qual) {
+		if (!was_qual || s->quality != o->quality)
+			c_quality(s->quality, !was_qual, o->quality);
+	} else if (full || noticed || was_qual || vfo != (o->ch == 0) || s->ch != o->ch) {
+		if (vfo)
+			ST7735S_FillRect(0, C_MID_Y, LCD_WIDTH, 16, COLOR_BG);
 		else
-			c_row(C_ROW2_Y, "CH", UI_FormatDec(c, s->ch, 3));
+			c_row(C_MID_Y, "CH", UI_FormatDec(c, s->ch, 3));
 	}
 }
 

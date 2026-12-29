@@ -572,6 +572,8 @@ static bool cw_shown(void) { return false; }
  * draws what changed. */
 static UiMain_t s_view;
 static int8_t   s_meter_kept = -1;       /* the active side's meter while dual watch looks at the other side */
+static uint8_t  s_sig_kept[3];           /* Cannoli: SIG, its peak this reception (kept here), QUAL, as s_meter_kept */
+#define CANNOLI_TRX_TIMER 0              /* Cannoli (Sal, 2026-12-28): no "RX 0:23" / "TX 0:42"; 1 brings them back */
 
 /* RSSI to 0..7 bars: about -125 dBm and up, 9 dB a bar. Only while there is a signal (the chip's squelch result,
  * RADIO_Carrier): on a radio (2026-11-24) the noise floor alone lit 2-3 bars, which read as a signal. */
@@ -728,6 +730,7 @@ static void side_view(UiSide_t *u, uint8_t n, const Vfo_t *vf, bool mr, int ch, 
 		u->tone_mode = UI_TMODE_SPLIT;
 	u->state = UI_STATE_IDLE;
 	u->meter = -1;
+	u->sig = u->sig_peak = u->quality = 0;   /* Cannoli: main_view fills them for the side receiving */
 	since_text(u, vf->freq, mr ? ch : -1);
 }
 
@@ -887,10 +890,26 @@ static void main_view(UiMain_t *v)
 			u->state = UI_STATE_RX;
 			u->meter = BCAST_Bars(UI_METER_BARS);
 		}
-		if (!s_peek)
+		/* Cannoli: the smooth SIG bar (WEATHER's dBm scale), its peak this reception, and QUAL (ui/screen_main.h) */
+		if (u->state == UI_STATE_RX) {
+			u->sig = BCAST_On() ? (uint8_t)BCAST_Bars(100) : UI_SigLevel(RADIO_Rssi());
+			if (u->sig > s_sig_kept[1])
+				s_sig_kept[1] = u->sig;
+			u->sig_peak = s_sig_kept[1];
+			u->quality = BCAST_On() ? 0u : RADIO_Quality();
+		} else
+			s_sig_kept[1] = 0;               /* a new reception starts with no peak */
+		if (!s_peek) {
 			s_meter_kept = u->meter;
-	} else
+			s_sig_kept[0] = u->sig;
+			s_sig_kept[2] = u->quality;
+		}
+	} else {
 		v->side[s_active].meter = s_meter_kept;   /* a 100 ms look at the other side: keep the meter still */
+		v->side[s_active].sig = s_sig_kept[0];    /* Cannoli: and the bars */
+		v->side[s_active].sig_peak = s_sig_kept[1];
+		v->side[s_active].quality = s_sig_kept[2];
+	}
 
 	v->entry[0] = 0;
 	if (s_entry_len) {
@@ -938,7 +957,8 @@ static void main_view(UiMain_t *v)
 	} else if (RADIO_MonitorOn() && RADIO_State() != RADIO_TX) {
 		copy_text(v->bottom, "MONITOR", sizeof v->bottom);
 		v->bottom_color = COLOR_RX;
-	} else if (gVfo.rx_tone && !s_tscan && RADIO_State() != RADIO_TX && RADIO_Carrier()) {
+	} else if (gVfo.rx_tone && !s_tscan && RADIO_State() != RADIO_TX && RADIO_Carrier()
+	           && !(cannoli_single() && RADIO_ToneHeard())) {   /* Cannoli: no TONE OK in single view, QUAL is there */
 		/* a signal on a channel with a receive tone: say whether its tone matches (open) or not (stays muted) */
 		bool ok = RADIO_ToneHeard();
 		copy_text(v->bottom, ok ? "TONE OK" : "NO TONE MATCH", sizeof v->bottom);
@@ -959,7 +979,8 @@ static void main_view(UiMain_t *v)
 		*p++ = 'S';
 		*p = 0;
 		v->bottom_color = COLOR_TX;
-	} else if ((RADIO_State() == RADIO_TX || RADIO_State() == RADIO_RX_OPEN) && s_trx_ms >= 1000u && !s_dtmf_len && !cw_shown()) {
+	} else if (CANNOLI_TRX_TIMER && (RADIO_State() == RADIO_TX || RADIO_State() == RADIO_RX_OPEN) && s_trx_ms >= 1000u
+	           && !s_dtmf_len && !cw_shown()) {
 		/* how long this transmission or reception has gone on: "TX 0:42" */
 		uint32_t t = s_trx_ms / 1000u;
 		char *p = v->bottom;

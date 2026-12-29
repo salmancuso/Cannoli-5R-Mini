@@ -70,6 +70,7 @@ void     RADIO_ProbeBegin(void) {}
 void     RADIO_ProbeEnd(void) {}
 void     RADIO_ProbeListen(uint32_t f) { listening = f; }
 uint16_t RADIO_ProbeLevel(void) { return 150; }
+uint8_t RADIO_Quality(void) { return 64; }   /* Cannoli: WEATHER's QUAL bar in the preview */
 static unsigned probe_n;
 uint16_t RADIO_ProbeRssi(uint32_t f, uint16_t us)
 {
@@ -272,6 +273,87 @@ int main(int argc, char **argv)
 			UI_BanksDraw(&b, true);
 			if (memcmp(part, fb, sizeof fb)) { printf("cannoli: bank picker move differs from a full draw\n"); bad++; }
 			printf("cannoli bank picker move in pixels: %u\n", moved);
+		}
+		{
+			/* Cannoli: receiving without the timer: the meter with its peak mark, and the QUAL bar on the second
+			 * row; then a run of readings drawn partly, which must end up as full draws would */
+			static uint16_t part[LCD_HEIGHT][LCD_WIDTH];
+			static const struct { const char *file; uint8_t sig, peak, quality; } R[] = {
+				{ "cannoli_rx_weak_clean", 23, 0, 88 },   /* weak but clean: short bar, QUAL green */
+				{ "cannoli_rx_strong_noisy", 86, 0, 27 }, /* strong but noisy (multipath): QUAL red */
+				{ "cannoli_rx_peak_held", 41, 79, 57 },   /* faded since its peak: white mark held, QUAL yellow */
+			};
+			static const uint8_t RUN[][3] = { { 10, 10, 35 }, { 37, 37, 61 }, { 66, 66, 83 }, { 59, 66, 79 },
+			                                  { 30, 66, 48 }, { 91, 91, 97 }, { 1, 91, 5 } };
+			UiMain_t r, prev;
+			unsigned px = 0;
+
+			memset(&r, 0, sizeof r);
+			side(&r.side[0], 14739000u, "", UI_TONE_CTCSS, "151.4");
+			strcpy(r.side[0].name, "W6PIY");
+			strcpy(r.side[0].bank, "LOCAL RPT");
+			strcpy(r.side[0].tone_tx, "151.4");
+			r.side[0].tone_mode = UI_TMODE_TONE;
+			r.side[0].ch = 5; r.side[0].shift = 1; r.side[0].offset = 60000u;
+			r.side[0].high_power = true; r.side[0].squelch = 2;
+			r.side[0].state = UI_STATE_RX;
+			r.single = true; r.battery = 3; r.bottom_color = COLOR_DIM;
+			for (unsigned i = 0; i < sizeof R / sizeof R[0]; i++) {
+				r.side[0].meter = 5;
+				r.side[0].sig = R[i].sig;
+				r.side[0].sig_peak = R[i].peak;
+				r.side[0].quality = R[i].quality;
+				UI_MainDraw(&r, true);
+				snprintf(path, sizeof path, "%s/%s.ppm", dir, R[i].file);
+				dump(path);
+			}
+			prev = r;
+			prev.side[0].state = UI_STATE_IDLE;
+			prev.side[0].meter = -1; prev.side[0].sig = 0; prev.side[0].sig_peak = 0; prev.side[0].quality = 0;
+			UI_MainDraw(&prev, true);
+			for (unsigned i = 0; i <= sizeof RUN / sizeof RUN[0]; i++) {
+				UiMain_t now = r;
+				if (i < sizeof RUN / sizeof RUN[0]) {
+					now.side[0].sig = RUN[i][0];
+					now.side[0].sig_peak = RUN[i][1];
+					now.side[0].quality = RUN[i][2];
+				} else
+					now = prev;                  /* the signal ends: back to the idle screen */
+				drawn = 0;
+				UI_MainDraw(&now, false);
+				px += drawn;
+				memcpy(part, fb, sizeof fb);
+				UI_MainDraw(&now, true);
+				if (memcmp(part, fb, sizeof fb)) { printf("cannoli: RX bars step %u differs from a full draw\n", i); bad++; }
+				UI_MainDraw(&now, false);        /* s_shown is now this step */
+			}
+			printf("cannoli RX bars: %u pixels over %u partial draws\n", px, (unsigned)(sizeof RUN / sizeof RUN[0]) + 1u);
+		}
+		{
+			/* Cannoli: VFO mode with the stacked meters: simplex idle, a repeater (SHIFT +) receiving, transmitting */
+			static const struct { const char *file; uint32_t freq; int8_t shift; uint8_t state; uint8_t sig, peak, q; } V[] = {
+				{ "cannoli_vfo_simplex", 14652000u, 0, UI_STATE_IDLE, 0, 0, 0 },
+				{ "cannoli_vfo_rx", 14739000u, 1, UI_STATE_RX, 64, 72, 76 },
+				{ "cannoli_vfo_tx", 14739000u, 1, UI_STATE_TX, 0, 0, 0 },
+			};
+			for (unsigned i = 0; i < sizeof V / sizeof V[0]; i++) {
+				UiMain_t w;
+				memset(&w, 0, sizeof w);
+				side(&w.side[0], V[i].freq, "", V[i].shift ? UI_TONE_CTCSS : UI_TONE_NONE, V[i].shift ? "100.0" : "");
+				if (V[i].shift) {
+					strcpy(w.side[0].tone_tx, "100.0");
+					w.side[0].tone_mode = UI_TMODE_TONE;
+				}
+				w.side[0].shift = V[i].shift; w.side[0].offset = V[i].shift ? 60000u : 0u;
+				w.side[0].high_power = true; w.side[0].squelch = 2;
+				w.side[0].state = V[i].state;
+				w.side[0].sig = V[i].sig; w.side[0].sig_peak = V[i].peak; w.side[0].quality = V[i].q;
+				w.single = true; w.battery = 3;
+				w.bottom_color = COLOR_DIM;
+				UI_MainDraw(&w, true);
+				snprintf(path, sizeof path, "%s/%s.ppm", dir, V[i].file);
+				dump(path);
+			}
 		}
 	}
 	{

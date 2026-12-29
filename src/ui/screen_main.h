@@ -51,7 +51,18 @@ typedef struct {
 	uint8_t  tone_mode;     /* UI_TMODE_*: which kind of tone, for the single view's labels */
 	char     tone_tx[8];    /* the tone sent ("151.4", "D023N"), "" none */
 	char     tone_rx[8];    /* the tone required on receive, "" none */
+	/* Cannoli: receive bars in the single view (Sal, 2026-12-28: no RX timer; strength, peak and quality instead) */
+	uint8_t  sig;           /* 0..100: the signal from -130 to -40 dBm, as WEATHER's bar (UI_SigLevel) */
+	uint8_t  sig_peak;      /* the strongest sig of this transmission; 0 = none */
+	uint8_t  quality;       /* 1..100: how clean the signal is (RADIO_Quality); 0 = not shown */
 } UiSide_t;
+
+/* Cannoli: a raw RSSI (dBm = raw / 2 - 160) as sig's 0..100, -130 to -40 dBm as WEATHER's bar */
+static inline uint8_t UI_SigLevel(uint16_t raw)
+{
+	int d = (int)raw / 2 - 160 + 130;
+	return (uint8_t)(d <= 0 ? 0 : d >= 90 ? 100 : d * 100 / 90);
+}
 
 /* Cannoli: the tone row says which kind of tone, in CHIRP's and Yaesu's words (docs/CANNOLI-KEYS-MENUS.md) */
 enum {
