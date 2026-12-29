@@ -901,7 +901,11 @@ static void main_view(UiMain_t *v)
 		{
 			static bool was_rx;
 			bool rx = u->state == UI_STATE_RX;
-			unsigned now = st == RADIO_TX ? 0u : BCAST_On() ? (unsigned)BCAST_Bars(100) : UI_SigLevel(RADIO_Rssi());
+			/* only with a carrier there (its tone matching or not), as upstream's meter_bars: without one the
+			 * reading is stale or noise (battery save has the receiver off most of the time; 3941b79 showed S6 to
+			 * S9+10 on empty channels) */
+			unsigned now = st == RADIO_TX ? 0u : BCAST_On() ? (unsigned)BCAST_Bars(100)
+			             : rx || RADIO_Carrier() ? UI_SigLevel(RADIO_Rssi()) : 0u;
 			s_sig_kept[0] = (uint8_t)(st == RADIO_TX ? 0u : rx ? (s_sig_kept[0] + now + 1u) / 2u
 			                                               : (3u * s_sig_kept[0] + now + 2u) / 4u);
 			if (rx && !was_rx)
