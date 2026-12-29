@@ -4629,10 +4629,9 @@ static void save_now(void)
 		*p++ = b[0]; *p++ = b[1]; *p = 0;
 		note(m, COLOR_TX);
 		RADIO_Beep(300, 400);
-	} else {
-		note("SAVED", COLOR_ACCENT);
-		s_note_ms = 1000u;
 	}
+	/* Cannoli: no "SAVED" after a routine save (it came after nearly every key press and showed large in the single
+	 * view's panel); a failure above still shows and beeps. Was: else { note("SAVED", COLOR_ACCENT); s_note_ms = 1000u; } */
 }
 
 static void save_tick(bool busy)
