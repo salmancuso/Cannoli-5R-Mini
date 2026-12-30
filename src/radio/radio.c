@@ -47,6 +47,8 @@ static void squelch_levels(void);
 static bool     s_cut;
 static uint16_t s_sig_avg;                    /* the RSSI of what is being heard, 8ths */
 static uint8_t  s_gone;                       /* 10 ms steps it has looked gone (under the open level, the chip open: a dip) */
+static uint8_t  s_noise_now;                  /* Cannoli: the chip's noise indicator this tick (REG_65, 0-127) */
+static uint8_t  s_fast;                       /* Cannoli: ticks the fast tail cut has seen the station gone */
 
 /* ------------------------------------------------------------------------------------------- bands
  * The stock app sorts a frequency into five bands (sub_01E3F682 / sub_01E3F6AA) and switches the front end by band
@@ -741,6 +743,15 @@ static void beep_end(void)
  * The average is held while the audio is cut, so a station that comes back is heard at once. */
 #define TAIL_LOSS_TICKS 10u
 #define TAIL_WEAKER_TICKS 60u
+/* Cannoli: the fast tail cut (Sal, 2026-12-29: the rush was still there at SQ1 and SQ4). On this radio the noise floor
+ * reads above the squelch's open level (an empty channel read S6), so "drop" (under the open level) never came true
+ * after the other station let go, and the speaker played noise until the chip's own squelch closed. So the audio is
+ * also cut once, for TAIL_FAST_TICKS in a row, the level is 8 dB under what has been heard AND the chip's noise
+ * indicator reads as no carrier (a station heard read about 40; the squelch's own close level is 55, REG_4F). A
+ * fading station keeps its noise low, a weak one cannot fall 8 dB, and the audio opens again the tick both are no
+ * longer true. A first guess, to be checked on the air. */
+#define TAIL_NOISE 60u
+#define TAIL_FAST_TICKS 3u
 static void tail_cut(bool sq)
 {
 	uint8_t o, c;
@@ -749,6 +760,7 @@ static void tail_cut(bool sq)
 	sq_levels(&o, &c);
 	faded = s_demod == D_FM && s_rssi + 16u <= s_sig_avg / 8u;   /* 8 dB under what has been heard */
 	drop = faded && s_rssi < o;
+	s_fast = faded && s_noise_now >= TAIL_NOISE ? (uint8_t)(s_fast < 255u ? s_fast + 1u : s_fast) : 0u;   /* Cannoli */
 	if (sq) {                            /* the chip says a signal is there: a dip is not the station gone */
 		if (!s_cut)                      /* held while cut: the level a station has to come back to */
 			s_sig_avg = s_sig_avg ? (uint16_t)(s_sig_avg - s_sig_avg / 8u + s_rssi) : (uint16_t)(s_rssi * 8u);
@@ -759,13 +771,17 @@ static void tail_cut(bool sq)
 		}
 		cut = s_gone >= TAIL_LOSS_TICKS;
 	} else {
-		if (s_rssi >= o && !drop) {      /* closed, but the level says a carrier is still there (a fade, not a tail) */
+		if (s_rssi >= o && !drop && !(s_cut && s_fast)) {   /* closed, but the level says a carrier is still there (a fade,
+		                                  * not a tail); Cannoli: not once the fast cut has the station gone, or the
+		                                  * noise floor (above the open level here) would pull the average down to it */
 			s_gone = 0;
 			s_sig_avg = s_sig_avg ? (uint16_t)(s_sig_avg - s_sig_avg / 8u + s_rssi) : (uint16_t)(s_rssi * 8u);
 		} else if (s_gone < 255u)
 			s_gone++;
 		cut = s_gone >= 3u;
 	}
+	if (s_fast >= TAIL_FAST_TICKS)
+		cut = true;                      /* Cannoli: the fast tail cut */
 	if (cut != s_cut) {
 		s_cut = cut;
 		if (!s_beep_ms)
@@ -797,6 +813,7 @@ void RADIO_Tick(void)
 	{                                    /* Cannoli: the noise for RADIO_Quality, averaged over about 8 reads */
 		uint8_t n = BK4819_GetNoise();
 		s_noise8 = s_noise8 ? (uint16_t)(s_noise8 - s_noise8 / 8u + n) : (uint16_t)(n * 8u);
+		s_noise_now = n;                 /* Cannoli: for the fast tail cut */
 	}
 	demod(demod_of());                   /* AM FIX turned on or off */
 	if (s_demod == D_FIX)
@@ -831,6 +848,7 @@ void RADIO_Tick(void)
 			s_close_count = 0;
 			s_cut = false;
 			s_gone = 0;
+			s_fast = 0;                      /* Cannoli */
 			s_sig_avg = (uint16_t)(s_rssi * 8u);
 			if (!s_beep_ms)
 				audio(true);

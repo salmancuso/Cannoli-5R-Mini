@@ -42,6 +42,8 @@ static int gain_db(uint16_t r)           /* as the chip's gain bits are describe
 }
 static int level(void) { return rssi + 2 * gain_db(regs[0x13]); }
 uint16_t BK4819_GetRSSI(void) { return front ? (uint16_t)(level() < 0 ? 0 : level() > 511 ? 511 : level()) : rssi; }
+static uint8_t noise_ind = 20;           /* Cannoli: the noise indicator (REG_65): 20 a clean signal, 80 no carrier */
+uint8_t BK4819_GetNoise(void) { return noise_ind; }
 uint16_t BK4819_GetVoiceLevel(void) { return 0; }
 static uint16_t reg78;
 /* the chip's squelch as REG_0C bit 1: opens at REG_78's high byte, closes below its low byte */
@@ -441,6 +443,34 @@ int main(void)
 		      "a steady signal a step under the open level is heard (the two are not one scale)");
 		rssi = 20;
 		ticks(20);
+
+		/* Cannoli: the fast tail cut. On the radio the noise floor reads above the open level, so after the other
+		 * station lets go the level stays over it; the noise indicator says the carrier is gone. */
+		rssi = 180;
+		ticks(10);
+		CHECK(RADIO_State() == RADIO_RX_OPEN && af == BK4819_AF_FM, "fast cut: a strong signal is heard");
+		rssi = (uint16_t)((reg78 >> 8) + 20u);   /* the noise floor, above the open level */
+		noise_ind = 80;
+		ticks(2);
+		CHECK(af == BK4819_AF_FM, "fast cut: two ticks are not enough");
+		ticks(1);
+		CHECK(RADIO_State() == RADIO_RX_OPEN && af == BK4819_AF_MUTE, "fast cut: muted after 30 ms of level down and noise up");
+		rssi = 180;
+		noise_ind = 20;
+		ticks(1);
+		CHECK(af == BK4819_AF_FM, "fast cut: a station back is heard again at once");
+		rssi = (uint16_t)((reg78 >> 8) + 20u);   /* a deep fade: level down, but the noise stays low (still a carrier) */
+		ticks(5);
+		CHECK(af == BK4819_AF_FM, "fast cut: a fade with low noise is not cut by it");
+		rssi = 180;
+		ticks(20);
+		rssi = (uint16_t)((reg78 >> 8) + 20u);
+		noise_ind = 80;
+		ticks(40);
+		CHECK(af == BK4819_AF_MUTE, "fast cut: stays muted until the squelch closes, the average held");
+		rssi = 20;
+		ticks(20);
+		noise_ind = 20;
 	}
 
 	/* scan timing: hop every dwell, the three resume modes */
