@@ -1373,7 +1373,7 @@ static const char *menu_name(int i)
 #endif
 	case M_SLEEPNOW: return "SLEEP NOW";
 	case M_ABOUT:   return "ABOUT";
-	case M_TASKS:   return "TASK MANAGER";
+	case M_TASKS:   return "TASKS";      /* Cannoli: was "TASK MANAGER", too long for the large menu's 10 */
 	case M_BTNMAP:  return "BUTTON MAP";
 	case M_REGION:  return "REGION";
 	case M_TXLOCK:  return "TX LOCK";

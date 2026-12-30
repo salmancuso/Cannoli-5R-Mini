@@ -8,12 +8,21 @@
 /* Where the parts of the panel are. ui/screen_menu.h has the layout itself.
  * The screen is not cleared before it is drawn, so between them these parts have to cover every row of the panel.
  * tests/ui_preview.c checks that. */
+#if CANNOLI_BIG_MENU
+/* Cannoli: rows of 16 pixels with no gaps (y 13-92), the text 2x one pixel down; one blank line, the rule at 94 */
+#define MENU_ROW_Y(r)  (15 + 16 * (r))     /* the y of row r's text, so its background starts at y - 2 as upstream's */
+#define MENU_ROW_H     16
+#define MENU_RULE_Y    94
+#define MENU_VALUE_Y   95
+#define MENU_VALUE_H   33
+#else
 #define MENU_ROW_Y(r)  (15 + 12 * (r))     /* the y of row r's text */
 #define MENU_ROW_H     11                  /* a row's background: 2 rows above its text and 1 below */
 #define MENU_GAP_Y(r)  (MENU_ROW_Y(r) + 9) /* the 1-pixel gap under row r: 24, 36, ... */
 #define MENU_RULE_Y    98                  /* the line under the list */
 #define MENU_VALUE_Y   99                  /* the value, with the note's line under it */
 #define MENU_VALUE_H   29                  /* down to the bottom of the panel */
+#endif
 
 static unsigned text_len(const char *s)
 {
@@ -76,9 +85,13 @@ void UI_MenuDraw(const UiMenu_t *m, bool full)
 		 * (2026-12-05). */
 		UI_TitleBar(title, 0);
 		ST7735S_FillRect(0, (uint8_t)UI_BAR_H, 128, 2, COLOR_BG);            /* under the bar */
+#if CANNOLI_BIG_MENU
+		ST7735S_FillRect(0, (uint8_t)(MENU_RULE_Y - 1), 128, 1, COLOR_BG);   /* Cannoli: the line above the rule */
+#else
 		for (int r = 0; r < UI_MENU_ROWS - 1; r++)              /* the gap under each row except the last */
 			ST7735S_FillRect(0, (uint8_t)MENU_GAP_Y(r), 128, 1, COLOR_BG);
 		ST7735S_FillRect(0, (uint8_t)(MENU_RULE_Y - 2), 128, 2, COLOR_BG);   /* above the rule */
+#endif
 		ST7735S_FillRect(0, (uint8_t)MENU_RULE_Y, 128, 1, COLOR_DIM);
 	}
 	if (corner_again)
@@ -95,6 +108,23 @@ void UI_MenuDraw(const UiMenu_t *m, bool full)
 			ST7735S_FillRect(0, (uint8_t)(y - 2), 128, MENU_ROW_H, bg);
 			if (m->top + r >= m->count)
 				continue;                  /* past the last item: only its background, so the rows of a longer page before it are cleared */
+#if CANNOLI_BIG_MENU
+			{                              /* Cannoli: the name 2x (10 characters), no number; the right text small
+			                                * where it fits after the name; a hidden item's name in yellow */
+				const char *nm = m->name[r] ? m->name[r] : "";
+				char cut[11];
+				unsigned i = 0, rw = text_len(m->right[r]);
+				for (; i < 10u && nm[i]; i++)
+					cut[i] = nm[i];
+				cut[i] = 0;
+				/* the 2x cell is 16 pixels with its background: exactly the row, from its top (y - 2) */
+				UI_PrintString(cut, 4, (uint8_t)(y - 2), !sel && m->hidden[r] ? COLOR_WARN : COLOR_TEXT, bg, 2);
+				if (rw && 4u + 12u * i + 6u + 6u * rw <= 125u)
+					UI_PrintString(m->right[r], (uint8_t)(125 - 6 * rw), (uint8_t)(y + 3),
+					               sel ? COLOR_TEXT : COLOR_DIM, bg, 1);
+				continue;
+			}
+#endif
 			if (m->num[r])
 				UI_PrintString(UI_FormatDec(n, m->num[r], 2), 3, y,
 				               sel ? COLOR_TEXT : m->hidden[r] ? COLOR_WARN : COLOR_DIM, bg, 1);
@@ -112,16 +142,19 @@ void UI_MenuDraw(const UiMenu_t *m, bool full)
 		uint8_t up = *note ? 5 : 0;
 
 		ST7735S_FillRect(0, (uint8_t)MENU_VALUE_Y, 128, MENU_VALUE_H, COLOR_BG);   /* everything below the rule */
+#if CANNOLI_BIG_MENU
+		up = *note ? 7 : 0;                /* Cannoli: the value higher in the taller area when a note is under it */
+#endif
 		if (len <= 10) {
 			uint8_t x = (uint8_t)((128 - 12 * len) / 2);
-			UI_PrintString(value, x, (uint8_t)(107 - up), fg, COLOR_BG, 2);
+			UI_PrintString(value, x, (uint8_t)(CANNOLI_BIG_MENU ? 104 - up : 107 - up), fg, COLOR_BG, 2);
 			if (m->cursor >= 0)
-				ST7735S_FillRect((uint8_t)(x + 12 * m->cursor), 123, 10, 2, COLOR_TEXT);
+				ST7735S_FillRect((uint8_t)(x + 12 * m->cursor), (uint8_t)(CANNOLI_BIG_MENU ? 120 - up : 123), 10, 2, COLOR_TEXT);
 		} else {
 			uint8_t x = (uint8_t)(len < 21 ? (128 - 6 * len) / 2 : 0);
-			UI_PrintString(value, x, (uint8_t)(110 - up), fg, COLOR_BG, 1);
+			UI_PrintString(value, x, (uint8_t)(CANNOLI_BIG_MENU ? 108 - up : 110 - up), fg, COLOR_BG, 1);
 			if (m->cursor >= 0)
-				ST7735S_FillRect((uint8_t)(x + 6 * m->cursor), 119, 5, 1, COLOR_TEXT);
+				ST7735S_FillRect((uint8_t)(x + 6 * m->cursor), (uint8_t)(CANNOLI_BIG_MENU ? 117 - up : 119), 5, 1, COLOR_TEXT);
 		}
 		if (up) {
 			len = text_len(note);

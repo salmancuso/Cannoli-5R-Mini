@@ -775,7 +775,7 @@ int main(int argc, char **argv)
 		static const char *const PAGE_R[] = { "1-14", "15-21", "22-32", "33-40", "41-45", "46-59", 0 };
 		static const char *const CH[] = { "SHIFT", "OFFSET", "TX POWER", "BANDWIDTH", "MODULATION", "STEP",
 		                                  "SQUELCH" };
-		static const char *const SYS[] = { "AUTO LOCK", "LOCK PTT", "MENU EXIT", "BUTTON MAP", "TASK MANAGER", "SLEEP NOW",
+		static const char *const SYS[] = { "AUTO LOCK", "LOCK PTT", "MENU EXIT", "BUTTON MAP", "TASKS", "SLEEP NOW",
 		                                   "KEY TEST", "REGION", "TX LOCK" };
 		UiMenu_t m;
 		memset(&m, 0, sizeof m);
@@ -783,7 +783,7 @@ int main(int argc, char **argv)
 		m.count = 7;
 		m.sel = 0;
 		m.cursor = -1;
-		for (int r = 0; r < 7; r++) {
+		for (int r = 0; r < UI_MENU_ROWS; r++) {   /* Cannoli: UI_MENU_ROWS (5 in the large menu), was 7 */
 			m.name[r] = PAGE[r];
 			m.right[r] = PAGE_R[r];
 		}
@@ -1129,7 +1129,7 @@ int main(int argc, char **argv)
 		c.count = 7;
 		c.sel = 2;
 		c.cursor = -1;
-		for (int r = 0; r < 7; r++)
+		for (int r = 0; r < UI_MENU_ROWS; r++)   /* Cannoli: was 7 */
 			c.name[r] = CH[r];
 		strcpy(c.corner, "CH 5");
 		c.value = "146.94000";

@@ -8,6 +8,10 @@
  *   y 100-127 the selected item's value, large if it fits (green while it is being changed), with a cursor under one
  *             character while a name is edited
  *
+ * Cannoli (CANNOLI_BIG_MENU, Sal 2026-12-30: the menus were too small to read): 5 rows of 2x text, 16 pixels each
+ * (y 13-92), the item numbers left out (the corner still says "05/43"), a hidden item's name in yellow, the right text
+ * small where it fits; the rule at y 94; the value 2x (1x if longer than 10) with its note under it, y 95-127.
+ *
  * The app fills a UiMenu_t and calls UI_MenuDraw; nothing here reads the radio, so the screen can be drawn on the
  * PC (tests/ui_preview.py). */
 #ifndef UI_SCREEN_MENU_H
@@ -16,7 +20,10 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define UI_MENU_ROWS 7
+#ifndef CANNOLI_BIG_MENU
+#define CANNOLI_BIG_MENU 1                 /* Cannoli: the large menu; 0 = upstream's seven small rows */
+#endif
+#define UI_MENU_ROWS (CANNOLI_BIG_MENU ? 5 : 7)
 
 typedef struct {
 	const char *title;                 /* "MENU", or the section's name */
