@@ -912,8 +912,12 @@ static void main_view(UiMain_t *v)
 			 * S9+10 on empty channels) */
 			unsigned now = st == RADIO_TX ? 0u : BCAST_On() ? (unsigned)BCAST_Bars(100)
 			             : rx || RADIO_Carrier() ? UI_SigLevel(RADIO_Rssi()) : 0u;
-			s_sig_kept[0] = (uint8_t)(st == RADIO_TX ? 0u : rx ? (s_sig_kept[0] + now + 1u) / 2u
-			                                               : (3u * s_sig_kept[0] + now + 2u) / 4u);
+			{                                /* rounded up when rising, down when falling, so it settles on 0 (0d421d3
+			                                  * stuck at 1, which read S3 with no signal) */
+				unsigned k = rx ? 1u : 3u, a = s_sig_kept[0];
+				s_sig_kept[0] = (uint8_t)(st == RADIO_TX ? 0u : now > a ? (k * a + now + k) / (k + 1u)
+				                                             : (k * a + now) / (k + 1u));
+			}
 			if (rx && !was_rx)
 				s_sig_kept[1] = 0;           /* a new reception: a new peak */
 			if (rx && s_sig_kept[0] > s_sig_kept[1])

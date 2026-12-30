@@ -688,7 +688,9 @@ static void g_reading(uint8_t sig, char s[4], char over[4])
 
 	s[0] = 'S';
 	s[2] = over[0] = 0;
-	if (dbm < -93) {
+	if (!sig)
+		s[1] = '0';                          /* nothing there: S0, with the needle at rest */
+	else if (dbm < -93) {
 		int n = 9 - (-93 - dbm + 5) / 6;
 		s[1] = (char)('0' + (n < 1 ? 1 : n));
 	} else {
