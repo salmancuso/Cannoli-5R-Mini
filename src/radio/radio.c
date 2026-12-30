@@ -868,6 +868,27 @@ uint16_t RADIO_Rssi(void) { return s_rssi; }
  * Probing (WEATHER), the receiver is parked and the main loop does not read it: read it now. */
 uint8_t RADIO_Noise(void) { return (uint8_t)(s_noise8 / 8u); }
 
+/* Cannoli: live tone detect, a test (Sal, 2026-12-29). On a channel with no receive tone REG_51 is 0 (no sub-audio);
+ * the chip's sub-audio scan (REG_51 = 0x0300, as the tone scan's BK4819_CssScanStart, but without turning REG_30 off
+ * and on, which would break the audio) then measures the tone of what is heard (BK4819_CssScanRead). Off again when
+ * asked or once the channel has a receive tone. RADIO_Apply sets REG_51 from the channel anyway. */
+static bool s_tone_watch;
+
+void RADIO_ToneWatch(bool on)
+{
+	uint16_t r;
+
+	on = on && !gVfo.rx_tone && s_state != RADIO_TX && !s_probe;
+	if (!on && !s_tone_watch)
+		return;
+	r = BK4819_ReadRegister(BK4819_REG_51);
+	if (on && r != 0x0300u)
+		BK4819_WriteRegister(BK4819_REG_51, 0x0300);
+	else if (!on && r == 0x0300u)
+		BK4819_WriteRegister(BK4819_REG_51, 0x0000);
+	s_tone_watch = on;
+}
+
 uint8_t RADIO_Quality(void)
 {
 	unsigned n = s_probe ? (s_listen ? BK4819_GetNoise() : 127u) : s_noise8 / 8u;

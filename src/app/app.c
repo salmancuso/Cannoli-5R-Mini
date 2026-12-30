@@ -279,6 +279,9 @@ static bool     s_one;                   /* WATCH MODE SINGLE VFO: the main scre
 /* Cannoli: the single view is on screen (as main_view sets v->single); A/B is the bank key there (D1) */
 static bool cannoli_single(void) { return s_one && !gStock.raw[SET_DUAL_WATCH]; }
 static uint8_t s_sig_style = UI_SIG_NEEDLE;   /* Cannoli: SYSTEM > SIG METER, the needle or the bar; MODE_REC 29-30 */
+static uint8_t s_dtmf_show;              /* Cannoli: SYSTEM > DTMF SHOW, off: DTMF heard is decoded but not shown; MODE_REC 29 bit 1 */
+static char    s_tone_heard[8];               /* Cannoli: the tone heard now ("100.0", "D023N"), "" = none (tone_watch_tick) */
+static bool    s_tone_heard_match;
 static uint16_t s_mode[2];               /* each side's mode now: the VFO's, or its channel's */
 static uint16_t s_vfo_mode[2];           /* each side's VFO mode, kept in MODE_REC */
 static uint16_t s_dw_said;               /* the mode "DW PAUSED" was said for */
@@ -386,7 +389,8 @@ static void mode_load(void)
 		EXTFLASH_Read(MODE_REC + 27u, v, sizeof v);
 		s_skip_time = v[1] == 'T' && v[0] <= 3u ? v[0] : 0u;
 		EXTFLASH_Read(MODE_REC + 29u, v, sizeof v);   /* Cannoli: SIG METER, the needle until one is saved */
-		s_sig_style = v[1] == 'G' && v[0] <= UI_SIG_NEEDLE ? v[0] : (uint8_t)UI_SIG_NEEDLE;
+		s_sig_style = v[1] == 'G' && v[0] <= 3u ? (uint8_t)(v[0] & 1u) : (uint8_t)UI_SIG_NEEDLE;
+		s_dtmf_show = v[1] == 'G' && v[0] <= 3u ? (uint8_t)(v[0] >> 1 & 1u) : 0u;   /* off until turned on */
 	}
 	{
 		uint8_t z[3];
@@ -735,6 +739,8 @@ static void side_view(UiSide_t *u, uint8_t n, const Vfo_t *vf, bool mr, int ch, 
 	u->state = UI_STATE_IDLE;
 	u->meter = -1;
 	u->sig = u->sig_peak = u->quality = u->noise_dbg = 0;   /* Cannoli: main_view fills them for the side tuned */
+	u->heard[0] = 0;
+	u->heard_match = false;
 	since_text(u, vf->freq, mr ? ch : -1);
 }
 
@@ -916,6 +922,8 @@ static void main_view(UiMain_t *v)
 			u->sig = s_sig_kept[0];
 			u->sig_peak = s_sig_kept[1];
 			u->quality = 0;
+			copy_text(u->heard, s_tone_heard, sizeof u->heard);   /* Cannoli: the tone heard (test) */
+			u->heard_match = s_tone_heard_match;
 		}
 		if (!s_peek)
 			s_meter_kept = u->meter;
@@ -995,7 +1003,7 @@ static void main_view(UiMain_t *v)
 		*p = 0;
 		v->bottom_color = COLOR_TX;
 	} else if (CANNOLI_TRX_TIMER && (RADIO_State() == RADIO_TX || RADIO_State() == RADIO_RX_OPEN) && s_trx_ms >= 1000u
-	           && !s_dtmf_len && !cw_shown()) {
+	           && !(s_dtmf_len && s_dtmf_show) && !cw_shown()) {
 		/* how long this transmission or reception has gone on: "TX 0:42" */
 		uint32_t t = s_trx_ms / 1000u;
 		char *p = v->bottom;
@@ -1008,7 +1016,7 @@ static void main_view(UiMain_t *v)
 		*p++ = (char)('0' + t % 10u);
 		*p = 0;
 		v->bottom_color = RADIO_State() == RADIO_TX ? COLOR_TX : COLOR_RX;
-	} else if (s_dtmf_len) {
+	} else if (s_dtmf_len && s_dtmf_show) {  /* Cannoli: only with DTMF SHOW on */
 		char *p = v->bottom;
 		*p++ = 'D'; *p++ = 'T'; *p++ = 'M'; *p++ = 'F'; *p++ = ' ';
 		copy_text(p, s_dtmf, 17);
@@ -1179,6 +1187,7 @@ static const SetItem_t SET_ITEMS[] = {
 	CHOICES("SKIP TIME",  &s_skip_time,       4, L_SKIP_TIME),       /* row 34: applies to newly skipped entries */
 	CHOICES("BRIGHTNESS", &gBacklightLevel,   BACKLIGHT_LEVELS, L_BRIGHT),  /* row 35 */
 	CHOICES("SIG METER",  &s_sig_style,       2, L_SIGSTYLE),        /* row 36, Cannoli: the single view's signal */
+	CHOICES("DTMF SHOW",  &s_dtmf_show,       2, L_ONOFF),           /* row 37, Cannoli: DTMF heard on the screen */
 };
 #undef NUMBER
 #undef BUTTON
@@ -1223,7 +1232,7 @@ static const uint8_t SEC_CH[] = { M_FREQ, M_CHNAME, M_RXTONE, M_TXTONE, M_SHIFT,
                                   M_STEP, M_SQL, M_SCANADD, M_CHSAVE, M_CHDEL };
 static const uint8_t SEC_SCAN[] = { M_AB, M_MEM, M_DW, M_SCAN, M_SCANMODE, M_TSCAN, M_TSCANSAVE, M_ZONE, SI(34) };
 static const uint8_t SEC_TX[] = { SI(2), SI(3), SI(4), SI(5), SI(6), SI(7), SI(8), SI(9), SI(10), SI(11), SI(12), SI(32) };
-static const uint8_t SEC_SYS[] = { M_VOL, SI(31), SI(1), SI(0), SI(35), SI(15), SI(16), SI(36) /* Cannoli */, M_BATT, M_BSAVE, M_SLEEP, SI(30), SI(33), M_SLEEPNOW, SI(13), M_LOCKPTT, SI(28),
+static const uint8_t SEC_SYS[] = { M_VOL, SI(31), SI(1), SI(0), SI(35), SI(15), SI(16), SI(36), SI(37) /* Cannoli */, M_BATT, M_BSAVE, M_SLEEP, SI(30), SI(33), M_SLEEPNOW, SI(13), M_LOCKPTT, SI(28),
                                    SI(14), M_NAME, M_BTNMAP, M_TASKS, M_HOME,
 #if KEYTEST_ENABLE
                                    M_KEYTEST,
@@ -1361,7 +1370,7 @@ static void mode_save(void)
 	r[26] = 'V';
 	r[27] = s_skip_time;
 	r[28] = 'T';
-	r[29] = s_sig_style;                 /* Cannoli: SIG METER */
+	r[29] = (uint8_t)(s_sig_style | s_dtmf_show << 1);   /* Cannoli: SIG METER, DTMF SHOW */
 	r[30] = 'G';
 	EXTFLASH_Read(MODE_REC, was, sizeof was);
 	for (unsigned i = 0; i < sizeof was; i++)
@@ -2324,6 +2333,59 @@ static void tscan_tick(void)
 		gVfo.tx_tone = t;
 	tscan_stop();
 	RADIO_Beep(1200, 120);
+}
+
+/* Cannoli: live tone detect, a test (Sal, 2026-12-29). While a carrier is there in the single view: on a channel with
+ * no receive tone the chip's sub-audio scan runs (RADIO_ToneWatch) and the tone it measures, read every 100 ms and
+ * taken once two reads agree, is shown on the tone row in yellow; on a channel with a receive tone, that tone is shown
+ * in green when it is heard. Cleared when the carrier goes. Not while transmitting, tone scanning or scanning. */
+static void tone_watch_tick(void)
+{
+	static uint16_t ms, last;
+	static uint8_t same;
+	bool on = cannoli_single() && s_screen == SCREEN_MAIN && !s_tscan && !SCAN_Active() && RADIO_State() != RADIO_TX
+	          && RADIO_Carrier();
+	char b[8];
+
+	if (s_tscan)
+		return;                          /* the tone scan has REG_51 */
+	RADIO_ToneWatch(on);
+	if (!on) {
+		s_tone_heard[0] = 0;
+		same = 0;
+		last = 0;
+		return;
+	}
+	if (gVfo.rx_tone) {                  /* the channel's own tone: known when the chip hears it */
+		if (RADIO_ToneHeard()) {
+			copy_text(s_tone_heard, TONE_Format(b, gVfo.rx_tone), sizeof s_tone_heard);
+			s_tone_heard_match = true;
+		} else
+			s_tone_heard[0] = 0;
+		return;
+	}
+	if ((ms = (uint16_t)(ms + APP_TICK_MS)) < 100u)
+		return;
+	ms = 0;
+	{
+		uint32_t val;
+		uint16_t t = 0;
+		switch (BK4819_CssScanRead(&val)) {
+		case BK4819_TONE_CTCSS: t = TONE_FromCtcss(val); break;
+		case BK4819_TONE_DCS_N: t = TONE_FromDcsWord(val); break;
+		default: break;
+		}
+		if (!t) {
+			same = 0;
+			return;
+		}
+		same = t == last ? (uint8_t)(same < 9u ? same + 1u : same) : 1u;
+		last = t;
+		if (same >= 2u) {
+			copy_text(s_tone_heard, TONE_Format(b, t), sizeof s_tone_heard);
+			s_tone_heard_match = false;
+		}
+	}
 }
 
 /* ------------------------------------------------------------------------------------------- scanning */
@@ -6031,6 +6093,7 @@ void APP_Tick(void)
 	APPTX_Guard();                       /* the PA off behind a transmission that ended without RADIO_EndTx */
 	RF_Tick();                           /* the app RF deadline, and the core taking the radio (app/rf.c) */
 	tscan_tick();
+	tone_watch_tick();                   /* Cannoli */
 	if (s_entry_len && !s_mr && s_entry_len >= (s_entry_dot ? s_entry_dot : 3) + 3 && gAppsUptimeMs - s_entry_t >= 1500u)
 		entry_finish();                  /* "146520" and a pause, as before; more decimals keep it open */
 	heard_tick();

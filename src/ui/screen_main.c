@@ -541,7 +541,7 @@ static uint16_t c_bar_col(unsigned i, uint8_t level, uint8_t peak, uint16_t lit)
 	if (i < w)
 		return lit;
 	if (p > w + 1u && i + 2u >= p && i < p)
-		return COLOR_TEXT;
+		return COLOR_WARN;                   /* the peak: yellow (Sal, 2026-12-29), the S9 tick stays white */
 	return COLOR_FAINT;
 }
 
@@ -671,7 +671,7 @@ static void g_arc(uint8_t peak)
 	for (unsigned i = 0; i < sizeof TICK; i++)
 		g_line(g_angle(TICK[i]), 86, 100, TICK[i] == 41u ? COLOR_TEXT : TICK[i] > 41u ? COLOR_TX : COLOR_DIM);
 	if (peak)
-		g_line(g_angle(peak), 80, 100, COLOR_TEXT);
+		g_line(g_angle(peak), 80, 100, COLOR_WARN);   /* the peak: yellow (Sal, 2026-12-29) */
 }
 
 static void g_needle(uint8_t sig, uint16_t c)
@@ -725,7 +725,7 @@ static void c_gauge(const UiSide_t *s, const UiSide_t *o, bool fresh)
 		if (!fresh) {
 			g_needle(o->sig, COLOR_BG);
 			if (s->sig_peak)                 /* the old needle's tip may have touched the peak mark */
-				g_line(g_angle(s->sig_peak), 80, 100, COLOR_TEXT);
+				g_line(g_angle(s->sig_peak), 80, 100, COLOR_WARN);
 		}
 		g_needle(s->sig, COLOR_WARN);
 	}
@@ -740,6 +740,19 @@ static void c_row(uint8_t y, const char *label, const char *value)
 	if (lw && lw + 1u + vw <= 10u)
 		UI_PrintString(label, 2, y, COLOR_DIM, COLOR_BG, 2);
 	c_text(value, (uint8_t)(vw <= 10u ? 126u - 12u * vw : 2u), y, COLOR_TEXT, COLOR_BG, 2);
+}
+
+/* Cannoli: the tone heard on the tone row: "TONE 100.0" / "DCS 023N", the value green when it is the channel's own
+ * receive tone, yellow when it is not (or the channel has none) */
+static void c_heard(const UiSide_t *s)
+{
+	bool dcs = s->heard[0] == 'D';
+	const char *v = dcs ? s->heard + 1 : s->heard;
+	unsigned vw = length(v);
+
+	ST7735S_FillRect(0, C_TONE_Y, LCD_WIDTH, 16, COLOR_BG);
+	UI_PrintString(dcs ? "DCS" : "TONE", 2, C_TONE_Y, COLOR_DIM, COLOR_BG, 2);
+	c_text(v, (uint8_t)(126u - 12u * vw), C_TONE_Y, s->heard_match ? COLOR_RX : COLOR_WARN, COLOR_BG, 2);
 }
 
 /* a notice from the app (TX refused, tone match, DTMF heard) on row y: large when it fits. The middle row, or the tone
@@ -947,18 +960,21 @@ static void draw_cannoli(const UiMain_t *v, bool full)
 	/* What each row holds, now and as last drawn (Cannoli, Sal 2026-12-29: QUAL never gives way while receiving; a
 	 * notice then takes the tone row for its few seconds). Middle: QUAL, a notice or CH; tone row: a notice or the
 	 * tone. A full draw counts nothing as drawn. */
-	enum { R_NONE, R_QUAL, R_NOTE, R_ROW, R_GAUGE };
+	enum { R_NONE, R_QUAL, R_NOTE, R_ROW, R_GAUGE, R_HEARD };
 	bool notice = v->bottom[0] != 0, noticed = s_shown.bottom[0] != 0;
 	bool qual = rx && s->quality > 0 && !gauge, was_qual = !full && was_rx && o->quality > 0 && !was_gauge;
 	bool note_changed = differ(v->bottom, s_shown.bottom) || v->bottom_color != s_shown.bottom_color;
 	int mid = gauge ? R_GAUGE : qual ? R_QUAL : notice ? R_NOTE : R_ROW;
-	int low = (gauge || qual) && notice ? R_NOTE : R_ROW;
+	int low = (gauge || qual) && notice ? R_NOTE : s->heard[0] ? R_HEARD : R_ROW;
 	int was_mid = full ? R_NONE : was_gauge ? R_GAUGE : was_qual ? R_QUAL : noticed ? R_NOTE : R_ROW;
-	int was_low = full ? R_NONE : (was_gauge || was_qual) && noticed ? R_NOTE : R_ROW;
+	int was_low = full ? R_NONE : (was_gauge || was_qual) && noticed ? R_NOTE : o->heard[0] ? R_HEARD : R_ROW;
 
 	if (low == R_NOTE) {
 		if (was_low != R_NOTE || note_changed)
 			c_notice(C_TONE_Y, v->bottom, v->bottom_color);
+	} else if (low == R_HEARD) {
+		if (was_low != R_HEARD || differ(s->heard, o->heard) || s->heard_match != o->heard_match)
+			c_heard(s);
 	} else if (was_low != R_ROW || s->tone_mode != o->tone_mode || differ(s->tone_tx, o->tone_tx)
 	           || differ(s->tone_rx, o->tone_rx)) {
 		if (s->tone_mode == UI_TMODE_SPLIT)   /* different tones each way: just the word */

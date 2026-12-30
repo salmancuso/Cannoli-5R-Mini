@@ -56,6 +56,8 @@ typedef struct {
 	uint8_t  sig_peak;      /* the strongest sig of this transmission; 0 = none */
 	uint8_t  quality;       /* 1..100: how clean the signal is (RADIO_Quality); 0 = not shown */
 	uint8_t  noise_dbg;     /* calibration builds: 1 + the chip's raw noise, shown where QUAL is written; 0 = the label */
+	char     heard[8];      /* Cannoli: the tone being received ("100.0", "D023N"); "" = none known (test) */
+	bool     heard_match;   /* it is the channel's own receive tone: shown green, else yellow */
 } UiSide_t;
 
 /* Cannoli: the signal while receiving (Sal, 2026-12-29: a setting, the SIG bar or a needle gauge) */

@@ -357,7 +357,7 @@ int main(int argc, char **argv)
 			};
 			static const struct { uint8_t sig, peak, style; const char *note; } GR[] = {
 				{ 10, 10, 1, "" }, { 30, 30, 1, "" }, { 55, 55, 1, "" }, { 47, 55, 1, "DTMF 1" }, { 47, 55, 1, "" },
-				{ 80, 80, 0, "" }, { 76, 80, 1, "" }, { 2, 80, 1, "" },
+				{ 80, 80, 0, "" }, { 76, 80, 1, "" }, { 2, 80, 1, "" }, { 40, 80, 1, "" }, { 42, 80, 1, "DTMF 2" },
 			};
 			UiMain_t g, idle;
 			unsigned px = 0;
@@ -402,6 +402,25 @@ int main(int argc, char **argv)
 				snprintf(path, sizeof path, "%s/cannoli_needle_am.ppm", dir);
 				dump(path);
 			}
+			{                                    /* Cannoli: the tone heard (test build): yellow, and green when it matches */
+				UiMain_t h = g;
+				h.side[0].sig = 52; h.side[0].sig_peak = 60;
+				strcpy(h.side[0].tone_tx, ""); h.side[0].tone_mode = UI_TMODE_OFF;
+				strcpy(h.side[0].heard, "100.0");
+				UI_MainDraw(&h, true);
+				snprintf(path, sizeof path, "%s/cannoli_heard_yellow.ppm", dir);
+				dump(path);
+				strcpy(h.side[0].heard, "D023N");
+				UI_MainDraw(&h, true);
+				snprintf(path, sizeof path, "%s/cannoli_heard_dcs.ppm", dir);
+				dump(path);
+				h = g;
+				h.side[0].sig = 52; h.side[0].sig_peak = 60;
+				strcpy(h.side[0].heard, "151.4"); h.side[0].heard_match = true;
+				UI_MainDraw(&h, true);
+				snprintf(path, sizeof path, "%s/cannoli_heard_match.ppm", dir);
+				dump(path);
+			}
 			g.sig_style = UI_SIG_BAR;            /* the other setting: the SIG bar, CH under it (no QUAL) */
 			UI_MainDraw(&g, true);
 			snprintf(path, sizeof path, "%s/cannoli_bar_peak.ppm", dir);
@@ -415,6 +434,8 @@ int main(int argc, char **argv)
 					now.side[0].sig_peak = GR[i].peak;
 					now.sig_style = GR[i].style;
 					strcpy(now.bottom, GR[i].note);
+					if (i >= 8)                  /* Cannoli: a tone heard, then a notice over it */
+						strcpy(now.side[0].heard, "100.0");
 				} else
 					now = idle;
 				drawn = 0;
