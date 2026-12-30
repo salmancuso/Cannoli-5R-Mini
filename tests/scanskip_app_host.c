@@ -59,6 +59,10 @@ static void light_wake(void) { }
 static void changed(void) { }
 static void save_soon(void) { }
 static void note(const char *s, uint16_t color) { (void)color; snprintf(message, sizeof message, "%s", s); }
+/* Cannoli: mode_save / mode_load keep SIG METER and DTMF SHOW in MODE_REC 29-30 */
+#include "ui/screen_main.h"
+static uint8_t s_sig_style = UI_SIG_NEEDLE, s_dtmf_show;
+static bool in_list(void) { return false; }   /* Cannoli: no built-in list here (skip_this asks) */
 #include "app_scanskip.inc"
 
 static bool has(unsigned ch) { return !!(s_skip.map[ch >> 3] & (1u << (ch & 7))); }

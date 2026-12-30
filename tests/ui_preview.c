@@ -521,6 +521,63 @@ int main(int argc, char **argv)
 			}
 		}
 		{
+			/* Cannoli: scanning in the large view (Sal, 2026-12-29): the yellow SCANNING bar; moving, stopped on a
+			 * signal, the 5 s pause after it ("RESUME 5"), a built-in list, VFO; then partial draws in and out */
+			static uint16_t part[LCD_HEIGHT][LCD_WIDTH];
+			static const struct {
+				const char *file, *bank, *name, *note, *bottom;
+				uint32_t freq; uint16_t ch; uint8_t state, sig, peak, style, narrow, builtin;
+			} S[] = {
+				{ "cannoli_scan_moving", "TROOP 2233", "CAMP", "", "", 14655000u, 12, UI_STATE_IDLE, 0, 0, UI_SIG_NEEDLE, 0, 0 },
+				{ "cannoli_scan_signal", "TROOP 2233", "2M CALL", "", "", 14652000u, 1, UI_STATE_RX, 58, 60, UI_SIG_NEEDLE, 0, 0 },
+				{ "cannoli_scan_resume", "TROOP 2233", "2M CALL", "", "RESUME 5", 14652000u, 1, UI_STATE_IDLE, 0, 60, UI_SIG_NEEDLE, 0, 0 },
+				{ "cannoli_scan_rail", "RAILROAD", "CH 020", "RAILROAD", "", 16041000u, 20, UI_STATE_IDLE, 0, 0, UI_SIG_BAR, 1, 1 },
+				{ "cannoli_scan_vfo", "", "", "", "", 14598000u, 0, UI_STATE_IDLE, 0, 0, UI_SIG_NEEDLE, 0, 0 },
+			};
+			UiMain_t prevs;
+			unsigned px = 0;
+
+			for (unsigned i = 0; i < sizeof S / sizeof S[0]; i++) {
+				UiMain_t m;
+				memset(&m, 0, sizeof m);
+				side(&m.side[0], S[i].freq, "", UI_TONE_NONE, "");
+				strcpy(m.side[0].bank, S[i].bank);
+				strcpy(m.side[0].name, S[i].name);
+				strcpy(m.side[0].note, S[i].note);
+				m.side[0].ch = S[i].ch; m.side[0].narrow = S[i].narrow; m.side[0].builtin = S[i].builtin;
+				m.side[0].rx_only = S[i].builtin; m.side[0].high_power = !S[i].builtin; m.side[0].squelch = 1;
+				m.side[0].state = S[i].state; m.side[0].sig = S[i].sig; m.side[0].sig_peak = S[i].peak;
+				m.single = true; m.battery = 3; m.sig_style = S[i].style; m.scan = true;
+				m.scan_hold = S[i].state == UI_STATE_RX || S[i].bottom[0];
+				strcpy(m.bottom, S[i].bottom);
+				m.bottom_color = COLOR_WARN;
+				UI_MainDraw(&m, true);
+				snprintf(path, sizeof path, "%s/%s.ppm", dir, S[i].file);
+				dump(path);
+				if (i == 0)
+					prevs = m;
+			}
+			/* idle -> scanning -> signal -> pause -> scanning -> stopped: each partial draw ends as a full one */
+			{
+				UiMain_t seq[5];
+				seq[0] = prevs; seq[0].scan = false;
+				seq[1] = prevs;
+				seq[2] = prevs; seq[2].side[0].state = UI_STATE_RX; seq[2].side[0].sig = 50; seq[2].side[0].sig_peak = 50; seq[2].scan_hold = true;
+				seq[3] = seq[2]; seq[3].side[0].state = UI_STATE_IDLE; seq[3].side[0].sig = 0; strcpy(seq[3].bottom, "RESUME 3");
+				seq[4] = prevs; seq[4].scan = false;
+				UI_MainDraw(&seq[0], true);
+				for (unsigned i = 1; i < 5; i++) {
+					drawn = 0;
+					UI_MainDraw(&seq[i], false);
+					px += drawn;
+					memcpy(part, fb, sizeof fb);
+					UI_MainDraw(&seq[i], true);
+					if (memcmp(part, fb, sizeof fb)) { printf("cannoli: scan step %u differs from a full draw\n", i); bad++; }
+				}
+				printf("cannoli scan: %u pixels over 4 partial draws\n", px);
+			}
+		}
+		{
 			/* Cannoli: VFO mode with the stacked meters: simplex idle, a repeater (SHIFT +) receiving, transmitting */
 			static const struct { const char *file; uint32_t freq; int8_t shift; uint8_t state; uint8_t sig, peak, q; } V[] = {
 				{ "cannoli_vfo_simplex", 14652000u, 0, UI_STATE_IDLE, 0, 0, 0 },
@@ -1209,7 +1266,8 @@ int main(int argc, char **argv)
 					if (change == 12) strcpy(b->label, "ABCDEFGHIJKL");
 					UI_MainDraw(&n, true); UI_MainDraw(&next, false); memcpy(keep, fb, sizeof fb);
 					UI_MainDraw(&next, true);
-					if (change == 2) { /* verify the rendered digits, not just incremental/full agreement */
+					if (change == 2 && !single) { /* verify the rendered digits, not just incremental/full agreement
+					                               * (Cannoli: the single view scans in the large view, no counter) */
 						unsigned cy = single ? 92 : 52 + active * 51;
 						UI_PrintString("999/999", 84, cy, COLOR_INFO, COLOR_BG, 1);
 

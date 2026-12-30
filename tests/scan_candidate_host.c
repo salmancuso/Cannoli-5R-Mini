@@ -101,7 +101,7 @@ int main(void)
 		for (unsigned i = 0; i < 600; i++) scan_tick();
 		assert(SCAN_Holding() && hops == 1);
 		state = RADIO_RX; carrier = false;
-		wait_until_hop(2000);
+		wait_until_hop(SCAN_CARRIER_MS);     /* Cannoli: 5 s now (was 2000) */
 		assert(!SCAN_Holding());
 	}
 	/* TIME and SEARCH resume semantics survive the new candidate path. */

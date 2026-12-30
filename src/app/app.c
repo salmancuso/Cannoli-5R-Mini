@@ -287,6 +287,8 @@ static bool    s_tone_heard_match;
  * channel. Memory mode only; s_ch keeps the user's channel to go back to. Not kept across power-off (yet). */
 static uint8_t s_list, s_list_i;
 static bool in_list(void);
+static bool list_set(void);
+static void list_tune(void);
 static uint16_t s_mode[2];               /* each side's mode now: the VFO's, or its channel's */
 static uint16_t s_vfo_mode[2];           /* each side's VFO mode, kept in MODE_REC */
 static uint16_t s_dw_said;               /* the mode "DW PAUSED" was said for */
@@ -1000,6 +1002,14 @@ static void main_view(UiMain_t *v)
 	} else if (s_note_ms && s_note) {
 		copy_text(v->bottom, s_note, sizeof v->bottom);
 		v->bottom_color = s_note_color;
+	} else if (SCAN_ResumeMs() && RADIO_State() != RADIO_TX) {   /* Cannoli: the pause after a transmission */
+		char *p = v->bottom;
+		const char *q = "RESUME ";
+		while (*q)
+			*p++ = *q++;
+		*p++ = (char)('0' + (SCAN_ResumeMs() + 999u) / 1000u % 10u);
+		*p = 0;
+		v->bottom_color = COLOR_WARN;
 	} else if (RADIO_State() == RADIO_TX && RADIO_TxToneOn() && s_key_held == KEY_EQUALS) {
 		copy_text(v->bottom, "1750 HZ", sizeof v->bottom);
 		v->bottom_color = COLOR_WARN;
@@ -2453,8 +2463,8 @@ static bool skip_this(void)
 {
 	unsigned minutes = s_skip_time * 5u;
 	uint32_t now = SYSTEM_Ms();
-	return s_mr ? s_ch >= 0 && SCANSKIP_Channel(&s_skip, (unsigned)s_ch, minutes, now)
-	            : SCANSKIP_Frequency(&s_skip, gVfo.freq, minutes, now);
+	return s_mr && !in_list() ? s_ch >= 0 && SCANSKIP_Channel(&s_skip, (unsigned)s_ch, minutes, now)
+	            : SCANSKIP_Frequency(&s_skip, gVfo.freq, minutes, now);   /* Cannoli: a list's by frequency */
 }
 
 static void sweep_end(void)
@@ -2510,6 +2520,20 @@ static void scan_progress(UiMain_t *v)
 /* the next frequency or channel into gVfo; false: there is none (the scan is over) */
 static bool scan_next(void)
 {
+	if (in_list()) {                     /* Cannoli: a built-in list, round and round (its skips by frequency) */
+		unsigned n = LISTS_Size(s_list - 1u);
+		for (unsigned i = 0; i < n; i++) {
+			s_list_i = (uint8_t)((s_list_i + n + (unsigned)(SCAN_Dir() < 0 ? -1 : 1)) % n);
+			const ListCh_t *e = LISTS_Get(s_list - 1u, s_list_i);
+			if (e && !skipped(e->freq)) {
+				list_set();
+				return true;
+			}
+		}
+		SCAN_Stop();
+		RADIO_Beep(400, 150);
+		return false;
+	}
 	if (s_mr) {
 		unsigned z = zone_of(s_active);
 		/* in a zone: its SCAN ADD channels, or, when it has none, all of its channels */
@@ -2610,6 +2634,7 @@ static void temp_skip(void)
 
 static uint32_t s_scan_from;             /* where the scan started: frequency, and channel (-1 in VFO mode) */
 static int      s_scan_from_ch = -1;
+static uint8_t  s_scan_from_li;          /* Cannoli: the list channel the scan started on */
 
 static void scan_start(int dir)
 {
@@ -2617,10 +2642,11 @@ static void scan_start(int dir)
 
 	SCANSKIP_Tick(&s_skip, SYSTEM_Ms()); /* catch up after sleep/TX, before the first candidate */
 	if (!SCAN_Active()) {
-		if (s_mr)
+		if (s_mr && !in_list())          /* Cannoli: a built-in list needs no map */
 			scan_map();
 		s_scan_from = gVfo.freq;
 		s_scan_from_ch = s_mr ? s_ch : -1;
+		s_scan_from_li = s_list_i;       /* Cannoli: EXIT goes back there in a list */
 	}
 
 	SCAN_Start(dir, (ScanResume_t)(m <= 2 ? m : 1), APP_TICK_MS);
@@ -2811,12 +2837,12 @@ static bool      s_banks_dirty;          /* the highlight moved: draw what chang
  * DTMF decoding and the live tone detect are off there. */
 static bool in_list(void) { return s_list && s_mr; }
 
-static void list_tune(void)
+static bool list_set(void)                /* the list's channel into gVfo, the receiver not tuned yet */
 {
 	const ListCh_t *e = LISTS_Get(s_list - 1u, s_list_i);
 
 	if (!e)
-		return;
+		return false;
 	gVfo.freq = e->freq;
 	gVfo.tx_freq = 0;
 	gVfo.rx_only = true;
@@ -2828,8 +2854,15 @@ static void list_tune(void)
 	gVfo.mod = e->flags & LIST_AM ? MOD_AM : MOD_FM;
 	s_mode[s_active] = 0;
 	s_tone_heard[0] = 0;
-	RADIO_Apply();
-	changed();
+	return true;
+}
+
+static void list_tune(void)
+{
+	if (list_set()) {
+		RADIO_Apply();
+		changed();
+	}
 }
 
 static void list_enter(unsigned list)
@@ -2959,6 +2992,12 @@ static void key_main(KEY_Code_t k)
 {
 	int d;
 
+	/* Cannoli: UP or DOWN held 2 s (key_event) starts a scan that way: the bank, a built-in list or the VFO */
+	if (KEY_IS_LONG(k) && (KEY_BASE(k) == KEY_ACT_UP || KEY_BASE(k) == KEY_ACT_DOWN)) {
+		if (!SCAN_Active() && RADIO_State() != RADIO_TX)
+			scan_start(KEY_BASE(k) == KEY_ACT_UP ? +1 : -1);
+		return;
+	}
 	/* Cannoli (D1): A/B is the bank key in single view; F then A/B is still REVERSE */
 	if (KEY_BASE(k) == KEY_ACT_AB && cannoli_single() && !s_fkey && !s_entry_len && !s_tscan && !SCAN_Active()) {
 		bank_key(KEY_IS_LONG(k));
@@ -2994,7 +3033,10 @@ static void key_main(KEY_Code_t k)
 		} else {
 			SCAN_Stop();
 			if (k == KEY_ACT_EXIT) {         /* EXIT: back where the scan started; any other key keeps the find */
-				if (s_mr && s_scan_from_ch >= 0)
+				if (in_list()) {             /* Cannoli: back to the list channel it started on */
+					s_list_i = s_scan_from_li;
+					list_tune();
+				} else if (s_mr && s_scan_from_ch >= 0)
 					channel_show(s_scan_from_ch);
 				else if (!s_mr) {
 					vfo_retune(s_scan_from);
@@ -4245,7 +4287,12 @@ static KEY_Code_t key_event(void)
 	held = (uint16_t)(held + APP_TICK_MS < 60000u ? held + APP_TICK_MS : 60000u);
 	if (RADIO_State() == RADIO_TX)
 		fired = true;                        /* a key held for its DTMF tone does nothing when let go */
-	if ((k == KEY_ACT_UP || k == KEY_ACT_DOWN) && held >= 500u) {   /* repeat after 0.5 s, 10 a second */
+	if ((k == KEY_ACT_UP || k == KEY_ACT_DOWN) && !fired && held >= 2000u && s_screen == SCREEN_MAIN && !SCAN_Active()
+	    && !s_entry_len) {
+		fired = true;                        /* Cannoli (Sal, 2026-12-29): held 2 s, a scan that way; no more repeats */
+		return KEY_LONG(k);
+	}
+	if ((k == KEY_ACT_UP || k == KEY_ACT_DOWN) && held >= 500u && !fired) {   /* repeat after 0.5 s, 10 a second */
 		if ((rep = (uint16_t)(rep + APP_TICK_MS)) >= 100u) {
 			rep = (uint16_t)(rep - 100u);
 			return k;

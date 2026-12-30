@@ -33,6 +33,14 @@ void SCAN_Carrier(void)
 		s_dwell = SCAN_CHECK_MS;
 }
 
+/* Cannoli: the countdown after a transmission ends (app.c shows "RESUME 5") */
+uint32_t SCAN_ResumeMs(void)
+{
+	if (!s_on || !s_hold || s_mode != SCAN_RESUME_CARRIER || !s_quiet_ms || s_quiet_ms >= SCAN_CARRIER_MS)
+		return 0;
+	return SCAN_CARRIER_MS - s_quiet_ms;
+}
+
 ScanAction_t SCAN_Tick(bool open)
 {
 	if (!s_on)

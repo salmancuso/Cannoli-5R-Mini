@@ -1,7 +1,7 @@
 /* Open-UV5R-Mini: scanning, with the stock app's three resume modes (stock setting byte 0x0A).
  *
  *   TIME     stop on a signal, move on after 5 s even if it is still there
- *   CARRIER  stop on a signal, move on 2 s after it goes
+ *   CARRIER  stop on a signal, move on 5 s after it goes (Cannoli, Sal 2026-12-29: was 2 s; catches the reply)
  *   SEARCH   stop on the first signal and end the scan
  *
  * The VFO scans the stock scan range (setting bytes 0x2C-0x2F, whole MHz) in the VFO's step; channel mode scans the
@@ -21,7 +21,7 @@ typedef enum { SCAN_IDLE = 0, SCAN_NONE, SCAN_HOP } ScanAction_t;
 #define SCAN_PROBE_MS     120u   /* FM level hit with no hardware squelch opening yet; RF validation pending */
 #define SCAN_CHECK_MS     300u   /* on a level hit: the chip's squelch and our debounce need more than a dwell to open */
 #define SCAN_TIME_HOLD_MS 5000u
-#define SCAN_CARRIER_MS   2000u
+#define SCAN_CARRIER_MS   5000u   /* Cannoli: was 2000 */
 
 void         SCAN_Start(int dir, ScanResume_t mode, uint16_t tick_ms);
 void         SCAN_SetTick(uint16_t tick_ms);   /* the time since the last SCAN_Tick, when ticks vary */
@@ -36,5 +36,7 @@ void         SCAN_Carrier(void);          /* any hardware squelch opening preser
 /* Every tick, with the squelch state after the last hop: SCAN_HOP = move to the next frequency or channel now;
  * SCAN_IDLE = not scanning (also right after a SEARCH stop). */
 ScanAction_t SCAN_Tick(bool open);
+/* Cannoli: holding in CARRIER mode with the signal gone, the ms until the scan moves on (for "RESUME 5"); else 0 */
+uint32_t     SCAN_ResumeMs(void);
 
 #endif

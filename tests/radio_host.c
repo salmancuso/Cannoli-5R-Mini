@@ -491,10 +491,15 @@ int main(void)
 		for (i = 0, hops = 0; i < 1000; i++)
 			hops += SCAN_Tick(true) == SCAN_HOP;
 		CHECK(!hops && SCAN_Holding(), "CARRIER: stays while the signal is there");
-		for (i = 0; i < 199; i++)
+		/* Cannoli: 5 s, not 2 (Sal, 2026-12-29), with the countdown for "RESUME 5" */
+		CHECK(SCAN_ResumeMs() == 0, "CARRIER: no countdown while the signal is there");
+		hops += SCAN_Tick(false) == SCAN_HOP;
+		CHECK(SCAN_ResumeMs() == 4990u, "CARRIER: the countdown starts when it goes (%u)", (unsigned)SCAN_ResumeMs());
+		for (i = 1; i < 499; i++)
 			hops += SCAN_Tick(false) == SCAN_HOP;
-		CHECK(!hops, "CARRIER: still holding at 1.99 s");
-		CHECK(SCAN_Tick(false) == SCAN_HOP && !SCAN_Holding(), "CARRIER: moves on 2 s after it goes");
+		CHECK(!hops && SCAN_ResumeMs() == 10u, "CARRIER: still holding at 4.99 s");
+		CHECK(SCAN_Tick(false) == SCAN_HOP && !SCAN_Holding() && SCAN_ResumeMs() == 0,
+		      "CARRIER: moves on 5 s after it goes");
 
 		SCAN_Start(-1, SCAN_RESUME_TIME, 10);
 		SCAN_Tick(true);

@@ -27,6 +27,13 @@ static void vfo_retune(uint32_t f) { gVfo.freq = f; }
 static void copy_text(char *d, const char *s, unsigned n) { snprintf(d, n, "%s", s); }
 uint32_t SYSTEM_Ms(void) { return now; }
 RadioState_t RADIO_State(void) { return state; }
+/* Cannoli: the built-in lists (app/lists.h), none here: scan_next and skip_this ask about them */
+#include "app/lists.h"
+static uint8_t s_list, s_list_i;
+static bool in_list(void) { return s_list != 0; }
+static bool list_set(void) { return true; }
+unsigned LISTS_Size(unsigned list) { (void)list; return 0; }
+const ListCh_t *LISTS_Get(unsigned list, unsigned i) { (void)list; (void)i; return 0; }
 #include "app_scan_view.inc"
 
 /* Independent direct-record reference to the pre-cache scan selection rules. */

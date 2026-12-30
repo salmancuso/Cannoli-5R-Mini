@@ -856,10 +856,21 @@ static void draw_cannoli(const UiMain_t *v, bool full)
 		}
 		if (full || !was_tx || v->battery != s_shown.battery || differ(v->battery_text, s_shown.battery_text))
 			draw_battery(v);
+	} else if (v->scan) {                    /* Cannoli (Sal, 2026-12-29): scanning, as ON THE AIR but yellow */
+		bool was_scan = !full && !was_tx && s_shown.scan;
+		if (full || was_tx)
+			ST7735S_FillRect(0, 0, LCD_WIDTH, BAR_H, COLOR_BAR);
+		if (!was_scan) {
+			ST7735S_FillRect(0, 0, 102, BAR_H, COLOR_WARN);
+			UI_PrintString("SCANNING", 3, 2, COLOR_BG, COLOR_WARN, 1);
+		}
+		if (!was_scan || v->battery != s_shown.battery || differ(v->battery_text, s_shown.battery_text))
+			draw_battery(v);
 	} else
 	{
-		draw_status(v, full || was_tx);      /* back from transmitting: upstream's bar from scratch */
-		c_status_text(s, o, full || was_tx);
+		bool was_scan = !full && s_shown.scan;   /* Cannoli: back from scanning, the bar from scratch too */
+		draw_status(v, full || was_tx || was_scan);   /* back from transmitting: upstream's bar from scratch */
+		c_status_text(s, o, full || was_tx || was_scan);
 	}
 
 	/* bank line */
@@ -1011,8 +1022,8 @@ static void draw_cannoli(const UiMain_t *v, bool full)
 /* ------------------------------------------------------------------------------------------- whole screen */
 void UI_MainDraw(const UiMain_t *v, bool full)
 {
-	/* Cannoli: the single view is drawn large (draw_cannoli), except while scanning */
-	bool cannoli = v->single && !scan_panel(v, v->active);
+	/* Cannoli: the single view is drawn large (draw_cannoli), scanning too (Sal, 2026-12-29: was upstream's panel) */
+	bool cannoli = v->single;
 	if (cannoli) {
 		if (!s_cannoli_shown || v->active != s_shown.active)   /* transmitting no longer redraws it all */
 			full = true;
