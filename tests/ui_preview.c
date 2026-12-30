@@ -6,6 +6,7 @@
 #include "driver/st7735s.h"
 #include "ui/screen_main.h"
 #include "ui/screen_banks.h"             /* Cannoli: the bank picker */
+#include "app/lists.h"                  /* Cannoli: the built-in lists */
 #include "ui/screen_menu.h"
 #include "ui/screen_apps.h"
 #include "ui/theme.h"
@@ -109,6 +110,13 @@ static void bank_name(unsigned row, char out[13])
 {
 	static const char *const N[] = { "ALL", "TROOP 2233", "LOCAL RPT", "SIMPLEX", "NOAA WX", "CAMP", "FINDS",
 	                                 "FIELD DAY", "JOTA COMS", "ARES NET", "HI-SIERRA", "BAY AREA RPT", "MARS" };
+	snprintf(out, 13, "%s", row < sizeof N / sizeof N[0] ? N[row] : "?");
+}
+
+/* Cannoli: the picker with the built-in lists after the user's banks */
+static void bank_name2(unsigned row, char out[13])
+{
+	static const char *const N[] = { "ALL", "MURS", "GMRS", "TROOP 2233", "WEATHER", "MARINE", "RAILROAD", "AIR" };
 	snprintf(out, 13, "%s", row < sizeof N / sizeof N[0] ? N[row] : "?");
 }
 
@@ -446,6 +454,71 @@ int main(int argc, char **argv)
 				if (memcmp(part, fb, sizeof fb)) { printf("cannoli: needle step %u differs from a full draw\n", i); bad++; }
 			}
 			printf("cannoli needle: %u pixels over %u partial draws\n", px, (unsigned)(sizeof GR / sizeof GR[0]) + 1u);
+		}
+		{
+			/* Cannoli: the built-in lists (docs/CANNOLI-KEYS-MENUS.md): the picker with them in blue, and their channels
+			 * as the main screen shows them: receive only, the note in the tone's place */
+			static const struct {
+				const char *file, *bank, *name, *note;
+				uint32_t freq; uint16_t ch; uint8_t am, narrow, state, sig, peak, style; uint16_t color;
+			} L[] = {
+				{ "cannoli_list_wx", "WEATHER", "WX 1", "NOAA WX", 16255000u, 1, 0, 0, UI_STATE_RX, 62, 66, UI_SIG_NEEDLE, 0 },
+				{ "cannoli_list_marine16", "MARINE", "CH 16", "DISTRESS", 15680000u, 16, 0, 0, UI_STATE_IDLE, 0, 0, UI_SIG_NEEDLE, COLOR_WARN },
+				{ "cannoli_list_aar", "RAILROAD", "AAR 07", "RAILROAD", 16021500u, 7, 0, 1, UI_STATE_RX, 35, 40, UI_SIG_BAR, 0 },
+				{ "cannoli_list_eot", "RAILROAD", "EOT", "END TRAIN", 45793750u, 92, 0, 1, UI_STATE_RX, 48, 52, UI_SIG_NEEDLE, 0 },
+				{ "cannoli_list_guard", "AIR", "GUARD", "EMERGENCY", 12150000u, 1, 1, 0, UI_STATE_IDLE, 0, 0, UI_SIG_NEEDLE, COLOR_WARN },
+				{ "cannoli_list_fingers", "AIR", "FINGERS", "PILOT CHAT", 12345000u, 6, 1, 0, UI_STATE_RX, 40, 45, UI_SIG_BAR, 0 },
+			};
+			UiBanks_t b;
+
+			/* the tables themselves (app/lists.c, from docs/BUILT-IN-LISTS.md) */
+			{
+				const ListCh_t *e;
+				unsigned want[LISTS_COUNT] = { 7, 52, 103, 6 };
+				for (unsigned l = 0; l < LISTS_COUNT; l++) {
+					if (LISTS_Size(l) != want[l]) { printf("lists: %s has %u channels\n", LISTS_Name(l), LISTS_Size(l)); bad++; }
+					for (unsigned i = 0; i < LISTS_Size(l); i++) {
+						e = LISTS_Get(l, i);
+						if (!e || strlen(e->name) > 8 || strlen(e->note) > 10 || !e->freq) {
+							printf("lists: %s %u bad\n", LISTS_Name(l), i); bad++;
+						}
+					}
+				}
+				e = LISTS_Get(1, 13);
+				if (!e || strcmp(e->name, "CH 16") || e->freq != 15680000u || !(e->flags & LIST_WARN)) { printf("lists: CH 16\n"); bad++; }
+				e = LISTS_Get(2, 0);
+				if (!e || strcmp(e->name, "CH 001") || e->freq != 15957000u) { printf("lists: CH 001\n"); bad++; }
+				e = LISTS_Get(2, 96);
+				if (!e || strcmp(e->name, "CH 097") || e->freq != 16156500u) { printf("lists: CH 097\n"); bad++; }
+				e = LISTS_Get(0, 0);
+				if (!e || e->freq != 16255000u) { printf("lists: WX 1\n"); bad++; }
+				if (LISTS_Get(3, 6) || strcmp(LISTS_Name(3), "AIR")) { printf("lists: AIR end\n"); bad++; }
+			}
+			memset(&b, 0, sizeof b);
+			b.name = bank_name2;
+			b.rows = 8; b.builtin = 4; b.current = 5; b.sel = 5;
+			b.top = UI_BanksTop(b.sel, 0);
+			strcpy(b.right, "57 CH");
+			UI_BanksDraw(&b, true);
+			snprintf(path, sizeof path, "%s/cannoli_list_picker.ppm", dir);
+			dump(path);
+			for (unsigned i = 0; i < sizeof L / sizeof L[0]; i++) {
+				UiMain_t m;
+				memset(&m, 0, sizeof m);
+				side(&m.side[0], L[i].freq, "", UI_TONE_NONE, "");
+				strcpy(m.side[0].bank, L[i].bank);
+				strcpy(m.side[0].name, L[i].name);
+				strcpy(m.side[0].note, L[i].note);
+				m.side[0].note_color = L[i].color;
+				m.side[0].ch = L[i].ch; m.side[0].am = L[i].am; m.side[0].narrow = L[i].narrow;
+				m.side[0].rx_only = true; m.side[0].squelch = 1;
+				m.side[0].builtin = true;
+				m.side[0].state = L[i].state; m.side[0].sig = L[i].sig; m.side[0].sig_peak = L[i].peak;
+				m.single = true; m.battery = 3; m.bottom_color = COLOR_DIM; m.sig_style = L[i].style;
+				UI_MainDraw(&m, true);
+				snprintf(path, sizeof path, "%s/%s.ppm", dir, L[i].file);
+				dump(path);
+			}
 		}
 		{
 			/* Cannoli: VFO mode with the stacked meters: simplex idle, a repeater (SHIFT +) receiving, transmitting */

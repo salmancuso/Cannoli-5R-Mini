@@ -58,6 +58,9 @@ typedef struct {
 	uint8_t  noise_dbg;     /* calibration builds: 1 + the chip's raw noise, shown where QUAL is written; 0 = the label */
 	char     heard[8];      /* Cannoli: the tone being received ("100.0", "D023N"); "" = none known (test) */
 	bool     heard_match;   /* it is the channel's own receive tone: shown green, else yellow */
+	char     note[11];      /* Cannoli: a built-in channel's note for the tone row ("DISTRESS", "NOAA WX"); "" = the tone */
+	uint16_t note_color;    /* its colour (COLOR_TEXT, or COLOR_WARN for an emergency channel) */
+	bool     builtin;       /* Cannoli: a channel of a built-in list: no channel number shown */
 } UiSide_t;
 
 /* Cannoli: the signal while receiving (Sal, 2026-12-29: a setting, the SIG bar or a needle gauge) */

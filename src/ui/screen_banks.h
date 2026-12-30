@@ -20,6 +20,7 @@ typedef struct {
 	uint8_t top;                          /* the first row on the screen (UI_BanksTop) */
 	uint8_t current;                      /* the row in use */
 	char    right[8];                     /* the title bar's right text: the highlighted row's count */
+	uint8_t builtin;                      /* Cannoli: the first built-in list's row (shown blue); 0 = none */
 	void  (*name)(unsigned row, char out[13]);
 } UiBanks_t;
 

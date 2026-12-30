@@ -73,6 +73,7 @@
 #include "ui/userfont.h"
 #include "ui/splash_art.h"          /* Cannoli: the cannoli on the power-on splash */
 #include "ui/screen_banks.h"        /* Cannoli: the bank picker */
+#include "app/lists.h"              /* Cannoli: the built-in lists */
 #include "driver/gpio.h"
 #include "driver/io.h"
 #include "driver/irq.h"
@@ -282,6 +283,10 @@ static uint8_t s_sig_style = UI_SIG_NEEDLE;   /* Cannoli: SYSTEM > SIG METER, th
 static uint8_t s_dtmf_show;              /* Cannoli: SYSTEM > DTMF SHOW, off: DTMF heard is decoded but not shown; MODE_REC 29 bit 1 */
 static char    s_tone_heard[8];               /* Cannoli: the tone heard now ("100.0", "D023N"), "" = none (tone_watch_tick) */
 static bool    s_tone_heard_match;
+/* Cannoli: a built-in list on the active side (app/lists.h, docs/BUILT-IN-LISTS.md): 0 none, else the list + 1, and its
+ * channel. Memory mode only; s_ch keeps the user's channel to go back to. Not kept across power-off (yet). */
+static uint8_t s_list, s_list_i;
+static bool in_list(void);
 static uint16_t s_mode[2];               /* each side's mode now: the VFO's, or its channel's */
 static uint16_t s_vfo_mode[2];           /* each side's VFO mode, kept in MODE_REC */
 static uint16_t s_dw_said;               /* the mode "DW PAUSED" was said for */
@@ -465,6 +470,9 @@ static void dtmf_tick(void)
 {
 	char c = RADIO_DtmfPoll();
 	uint8_t hang = gStock.raw[0x39] > 7 ? 7 : gStock.raw[0x39];
+
+	if (in_list())
+		c = 0;                           /* Cannoli: no DTMF decoding on the built-in lists (NOAA made false codes) */
 
 
 	if (c) {
@@ -708,6 +716,20 @@ static void side_view(UiSide_t *u, uint8_t n, const Vfo_t *vf, bool mr, int ch, 
 		ZONES_Name(zone_of(n) - 1u, u->bank);   /* ZONES_NAME_LEN + 1 = 13 = sizeof bank */
 	else if (mr && ch >= 0 && s_zones)
 		copy_text(u->bank, "ALL", sizeof u->bank);   /* Cannoli: banks exist, none chosen ("MEMORY" when none exist) */
+	u->builtin = false;
+	u->note[0] = 0;
+	u->note_color = 0;
+	if (mr && n == s_active && in_list()) {   /* Cannoli: a built-in list's channel: its name, the list, its note */
+		const ListCh_t *e = LISTS_Get(s_list - 1u, s_list_i);
+		if (e) {
+			copy_text(u->name, e->name, sizeof u->name);
+			copy_text(u->bank, LISTS_Name(s_list - 1u), sizeof u->bank);
+			copy_text(u->note, e->note, sizeof u->note);
+			u->note_color = e->flags & LIST_WARN ? COLOR_WARN : COLOR_TEXT;
+			u->ch = (uint16_t)(s_list_i + 1u);
+			u->builtin = true;
+		}
+	}
 	u->tone_kind = UI_TONE_NONE;
 	u->tone[0] = 0;
 	if (rk != TONE_NONE || tk != TONE_NONE) {
@@ -1902,6 +1924,7 @@ static void menu_change(int i, int dir)
 		} else
 			ch_last[s_active] = (int16_t)s_ch;
 		s_mr = s_xf_ok && !s_mr;
+		s_list = 0;                      /* Cannoli: V/M leaves a built-in list */
 		if (s_mr) {
 			int c = s_ch >= 0 ? s_ch : ch_last[s_active];
 			channel_show(CHANNEL_Next(c < 0 ? -1 : c - 1, +1));
@@ -2174,6 +2197,7 @@ static bool channel_set(int n)
 		RADIO_Beep(400, 120);
 		return false;
 	}
+	s_list = 0;                          /* Cannoli: a user's channel leaves a built-in list */
 	s_ch = n;
 	for (int i = 0; i < 13; i++)
 		s_ch_name[i] = ch.name[i];
@@ -2348,7 +2372,7 @@ static void tone_watch_tick(void)
 	static uint16_t ms, last;
 	static uint8_t same;
 	bool on = cannoli_single() && s_screen == SCREEN_MAIN && !s_tscan && !SCAN_Active() && RADIO_State() != RADIO_TX
-	          && RADIO_Carrier();
+	          && RADIO_Carrier() && !in_list();   /* not on the built-in lists: their note has the row */
 	char b[8];
 
 	if (s_tscan)
@@ -2782,9 +2806,63 @@ static UiBanks_t s_banks;
 static uint16_t  s_banks_all;            /* ALL's count: the filled channels, counted when the picker opens */
 static bool      s_banks_dirty;          /* the highlight moved: draw what changed */
 
+/* ---- Cannoli: the built-in lists (app/lists.h). Chosen in the bank picker; UP/DOWN step through them; A/B tapped,
+ * a user's channel (typed, scanned or chosen) or VFO mode leaves them. Receive only, no tones, the note on the tone row;
+ * DTMF decoding and the live tone detect are off there. */
+static bool in_list(void) { return s_list && s_mr; }
+
+static void list_tune(void)
+{
+	const ListCh_t *e = LISTS_Get(s_list - 1u, s_list_i);
+
+	if (!e)
+		return;
+	gVfo.freq = e->freq;
+	gVfo.tx_freq = 0;
+	gVfo.rx_only = true;
+	gVfo.rx_tone = gVfo.tx_tone = 0;
+	gVfo.power = POWER_LOW;
+	gVfo.ptt_id = 0;
+	gVfo.narrow = (e->flags & LIST_NARROW) != 0;
+	gVfo.wfm = false;
+	gVfo.mod = e->flags & LIST_AM ? MOD_AM : MOD_FM;
+	s_mode[s_active] = 0;
+	s_tone_heard[0] = 0;
+	RADIO_Apply();
+	changed();
+}
+
+static void list_enter(unsigned list)
+{
+	s_list = (uint8_t)(list + 1u);
+	s_list_i = 0;
+	list_tune();
+}
+
+static void list_step(int dir)
+{
+	unsigned n = LISTS_Size(s_list - 1u);
+
+	if (!n)
+		return;
+	s_list_i = (uint8_t)((s_list_i + n + (unsigned)(dir < 0 ? -1 : 1)) % n);
+	list_tune();
+}
+
+static void list_leave(void)             /* back to the user's channel */
+{
+	if (!s_list)
+		return;
+	s_list = 0;
+	if (s_mr)
+		channel_show(s_ch);
+}
+
 static void banks_name(unsigned row, char out[13])
 {
-	if (row)
+	if (row > s_zones)                   /* Cannoli: the built-in lists after the user's banks */
+		copy_text(out, LISTS_Name(row - 1u - s_zones), 13);
+	else if (row)
 		ZONES_Name(row - 1u, out);
 	else
 		copy_text(out, "ALL", 13);
@@ -2792,7 +2870,8 @@ static void banks_name(unsigned row, char out[13])
 
 static void banks_right(void)            /* "57 CH": the highlighted row's channels */
 {
-	unsigned n = s_banks.sel ? ZONES_Count(s_banks.sel - 1u) : s_banks_all;
+	unsigned n = s_banks.sel > s_zones ? LISTS_Size(s_banks.sel - 1u - s_zones)   /* Cannoli */
+	           : s_banks.sel ? ZONES_Count(s_banks.sel - 1u) : s_banks_all;
 	char *p = s_banks.right;
 
 	if (n > 999u)
@@ -2817,8 +2896,9 @@ static void banks_open(void)
 		if (n == first || n < 0)
 			break;
 	}
-	s_banks.rows = (uint8_t)(1u + s_zones);
-	s_banks.current = (uint8_t)zone_of(s_active);
+	s_banks.rows = (uint8_t)(1u + s_zones + LISTS_COUNT);   /* Cannoli: and the built-in lists */
+	s_banks.builtin = (uint8_t)(1u + s_zones);
+	s_banks.current = (uint8_t)(in_list() ? s_zones + s_list : zone_of(s_active));
 	s_banks.sel = s_banks.current;
 	s_banks.top = UI_BanksTop(s_banks.sel, 0);
 	s_banks.name = banks_name;
@@ -2836,9 +2916,16 @@ static void banks_key(KEY_Code_t k)
 		banks_right();
 		s_banks_dirty = true;
 	} else if (k == KEY_ACT_MENU) {
-		if (APP_ZoneSet(s_banks.sel))    /* checks, moves to a channel of the bank, saves */
+		if (s_banks.sel >= s_banks.builtin) {   /* Cannoli: a built-in list */
+			list_enter(s_banks.sel - s_banks.builtin);
 			go(SCREEN_MAIN);
-		else
+		} else if (!s_zones && !s_banks.sel) {  /* Cannoli: ALL with no banks loaded: just leave the list */
+			list_leave();
+			go(SCREEN_MAIN);
+		} else if (APP_ZoneSet(s_banks.sel)) {  /* checks, moves to a channel of the bank, saves */
+			list_leave();                /* Cannoli: from a list, back to the user's channel */
+			go(SCREEN_MAIN);
+		} else
 			RADIO_Beep(400, 120);        /* a bank with no channels */
 	} else if (k == KEY_ACT_EXIT)
 		go(SCREEN_MAIN);
@@ -2855,7 +2942,9 @@ static void bank_key(bool held)          /* A/B on the main screen in single vie
 	if (!s_mr)
 		note("MEMORY ONLY", COLOR_WARN);
 	else if (held)
-		banks_open();                    /* with no banks it lists ALL only */
+		banks_open();                    /* with no banks: ALL and the built-in lists */
+	else if (in_list())
+		list_leave();                    /* Cannoli: tapped in a built-in list: back to the user's bank and channel */
 	else if (!s_zones)
 		note("NO BANKS", COLOR_WARN);
 	else {
@@ -2940,7 +3029,9 @@ static void key_main(KEY_Code_t k)
 			entry_finish();
 		return;
 	}
-	if ((k == KEY_ACT_UP || k == KEY_ACT_DOWN) && s_mr)
+	if ((k == KEY_ACT_UP || k == KEY_ACT_DOWN) && in_list())
+		list_step(k == KEY_ACT_UP ? +1 : -1);   /* Cannoli: through the built-in list */
+	else if ((k == KEY_ACT_UP || k == KEY_ACT_DOWN) && s_mr)
 		channel_show(ch_next(s_ch, k == KEY_ACT_UP ? +1 : -1));
 	else if (k == KEY_ACT_UP)
 		freq_step(+1);
@@ -4611,6 +4702,7 @@ static void side_load(uint8_t side)
 
 static void side_switch(void)
 {
+	s_list = 0;                          /* Cannoli: a built-in list is the active side's only */
 	dw_end();
 	side_save();
 	side_load(s_active ^ 1u);

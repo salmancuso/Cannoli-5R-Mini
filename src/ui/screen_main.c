@@ -804,7 +804,7 @@ static const char *c_tone(char *v, const UiSide_t *s)
 static void c_status_build(const UiSide_t *s, char b[12])
 {
 	char *p = b;
-	if (s->ch) {
+	if (s->ch && !s->builtin) {              /* a built-in list's channel has no number of the user's */
 		char d[6];
 		const char *q = UI_FormatDec(d, s->ch, 3);
 		if (!s->narrow) {
@@ -962,18 +962,24 @@ static void draw_cannoli(const UiMain_t *v, bool full)
 	/* What each row holds, now and as last drawn (Cannoli, Sal 2026-12-29: QUAL never gives way while receiving; a
 	 * notice then takes the tone row for its few seconds). Middle: QUAL, a notice or CH; tone row: a notice or the
 	 * tone. A full draw counts nothing as drawn. */
-	enum { R_NONE, R_QUAL, R_NOTE, R_ROW, R_GAUGE, R_HEARD };
+	enum { R_NONE, R_QUAL, R_NOTE, R_ROW, R_GAUGE, R_HEARD, R_CNOTE /* Cannoli: a built-in channel's note */ };
 	bool notice = v->bottom[0] != 0, noticed = s_shown.bottom[0] != 0;
 	bool qual = rx && s->quality > 0 && !gauge, was_qual = !full && was_rx && o->quality > 0 && !was_gauge;
 	bool note_changed = differ(v->bottom, s_shown.bottom) || v->bottom_color != s_shown.bottom_color;
 	int mid = gauge ? R_GAUGE : qual ? R_QUAL : notice ? R_NOTE : R_ROW;
-	int low = (gauge || qual) && notice ? R_NOTE : s->heard[0] ? R_HEARD : R_ROW;
+	int low = (gauge || qual) && notice ? R_NOTE : s->note[0] ? R_CNOTE : s->heard[0] ? R_HEARD : R_ROW;   /* a note wins */
 	int was_mid = full ? R_NONE : was_gauge ? R_GAUGE : was_qual ? R_QUAL : noticed ? R_NOTE : R_ROW;
-	int was_low = full ? R_NONE : (was_gauge || was_qual) && noticed ? R_NOTE : o->heard[0] ? R_HEARD : R_ROW;
+	int was_low = full ? R_NONE : (was_gauge || was_qual) && noticed ? R_NOTE : o->note[0] ? R_CNOTE
+	              : o->heard[0] ? R_HEARD : R_ROW;
 
 	if (low == R_NOTE) {
 		if (was_low != R_NOTE || note_changed)
 			c_notice(C_TONE_Y, v->bottom, v->bottom_color);
+	} else if (low == R_CNOTE) {            /* a built-in channel's note in the tone's place, 2x (10 characters) */
+		if (was_low != R_CNOTE || differ(s->note, o->note) || s->note_color != o->note_color) {
+			ST7735S_FillRect(0, C_TONE_Y, LCD_WIDTH, 16, COLOR_BG);
+			c_text(s->note, 2, C_TONE_Y, s->note_color ? s->note_color : COLOR_TEXT, COLOR_BG, 2);
+		}
 	} else if (low == R_HEARD) {
 		if (was_low != R_HEARD || differ(s->heard, o->heard) || s->heard_match != o->heard_match)
 			c_heard(s);
@@ -994,8 +1000,8 @@ static void draw_cannoli(const UiMain_t *v, bool full)
 	} else if (mid == R_NOTE) {
 		if (was_mid != R_NOTE || note_changed)
 			c_notice(C_MID_Y, v->bottom, v->bottom_color);
-	} else if (was_mid != R_ROW || vfo != (o->ch == 0) || s->ch != o->ch) {
-		if (vfo)
+	} else if (was_mid != R_ROW || vfo != (o->ch == 0) || s->ch != o->ch || s->builtin != o->builtin) {
+		if (vfo || s->builtin)
 			ST7735S_FillRect(0, C_MID_Y, LCD_WIDTH, 16, COLOR_BG);
 		else
 			c_row(C_MID_Y, "CH", UI_FormatDec(c, s->ch, 3));

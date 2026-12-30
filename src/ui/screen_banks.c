@@ -40,13 +40,14 @@ static void row_draw(const UiBanks_t *b, unsigned r)
 	name[i] = 0;                         /* cut to what fits */
 	if (row == b->current)
 		ST7735S_FillRect(0, (uint8_t)(y + 2u), 3, 12, COLOR_RX);
-	UI_PrintString(name, BANKS_TEXT_X, (uint8_t)(y + 1u), COLOR_TEXT, bg, 2);
+	UI_PrintString(name, BANKS_TEXT_X, (uint8_t)(y + 1u),
+	               b->builtin && row >= b->builtin && !sel ? COLOR_INFO : COLOR_TEXT, bg, 2);   /* built-in lists blue */
 }
 
 void UI_BanksDraw(const UiBanks_t *b, bool full)
 {
 	bool rows = full || b->top != s_drawn.top || b->rows != s_drawn.rows || b->current != s_drawn.current
-	            || b->name != s_drawn.name;
+	            || b->name != s_drawn.name || b->builtin != s_drawn.builtin;
 
 	if (full) {
 		UI_TitleBar("BANKS", b->right);

@@ -46,6 +46,7 @@ def main():
                     os.path.join(SRC, 'ui', 'userfont.c'),
                     os.path.join(SRC, 'ui', 'icons.c'),
                     os.path.join(SRC, 'ui', 'screen_banks.c'),  # Cannoli: the bank picker
+                    os.path.join(SRC, 'app', 'lists.c'),  # Cannoli: the built-in lists
                     os.path.join(SRC, 'app', 'weather.c'), os.path.join(SRC, 'app', 'heard.c'),
                     '-o', exe], check=True)
     r = subprocess.run([exe, OUT])
