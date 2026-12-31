@@ -771,7 +771,7 @@ int main(int argc, char **argv)
 	 * a channel name being edited, and SYSTEM with the hidden items after a start with = held. Names and numbers
 	 * as the app has them (ENABLE_KEYTEST on). */
 	{
-		static const char *const PAGE[] = { "CHANNEL", "SCAN", "TRANSMIT", "APPS", "BLUETOOTH", "SYSTEM", "ABOUT" };
+		static const char *const PAGE[] = { "APPS", "BLUETOOTH", "CHANNEL", "SCAN", "SYSTEM", "TRANSMIT", "ABOUT" };   /* Cannoli: A-Z */
 		static const char *const PAGE_R[] = { "1-14", "15-21", "22-32", "33-40", "41-45", "46-59", 0 };
 		static const char *const CH[] = { "SHIFT", "OFFSET", "TX POWER", "BANDWIDTH", "MODULATION", "STEP",
 		                                  "SQUELCH" };

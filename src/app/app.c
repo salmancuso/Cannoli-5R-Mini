@@ -1293,18 +1293,21 @@ typedef struct {
 	uint8_t        n;
 	uint8_t        bt;                   /* the apps under BLUETOOTH */
 } Section_t;
+/* Cannoli (Sal, 2026-12-30): the sections in alphabetical order on the first page (ABOUT stays last); the items inside
+ * each keep their order, so pairs such as RX TONE and TX TONE stay together. Was CHANNEL, SCAN, TRANSMIT, APPS,
+ * BLUETOOTH, SYSTEM. */
 static const Section_t SECTIONS[] = {
-	{ "CHANNEL",  SEC_CH,   sizeof SEC_CH, 0 },
-	{ "SCAN",     SEC_SCAN, sizeof SEC_SCAN, 0 },
-	{ "TRANSMIT", SEC_TX,   sizeof SEC_TX, 0 },
 	{ "APPS",      0, 0, 0 },
 	{ "BLUETOOTH", 0, 0, 1 },
+	{ "CHANNEL",  SEC_CH,   sizeof SEC_CH, 0 },
+	{ "SCAN",     SEC_SCAN, sizeof SEC_SCAN, 0 },
 	{ "SYSTEM",   SEC_SYS,  sizeof SEC_SYS, 0 },     /* the hidden items are at its end */
+	{ "TRANSMIT", SEC_TX,   sizeof SEC_TX, 0 },
 	{ "BUTTON MAP", SEC_KEYS, sizeof SEC_KEYS, 0 },  /* a page of SYSTEM's, not on the first one */
 };
 #define SEC_COUNT ((int)(sizeof SECTIONS / sizeof SECTIONS[0]))
 #define SEC_MAP    (SEC_COUNT - 1)       /* BUTTON MAP */
-#define SEC_SYSTEM (SEC_COUNT - 2)
+#define SEC_SYSTEM 4                     /* Cannoli: SYSTEM by its place (was SEC_COUNT - 2, next to BUTTON MAP) */
 #define SEC_TOP    SEC_MAP               /* how many are on the first page, before ABOUT */
 static int8_t  s_menu_sec = -1;          /* the section open; -1 = the first page */
 static uint8_t s_menu_page_sel;          /* the first page's selected row (SEC_TOP = ABOUT) */
