@@ -922,10 +922,20 @@ static void draw_cannoli(const UiMain_t *v, bool full)
 		if (scroll) {
 			char w[8];
 			unsigned p = s->name_pos, i = 0;
+#if CANNOLI_NAME_CAROUSEL
+			/* Cannoli: carousel: the name, UI_NAME_GAP spaces, then the name again, round and round */
+			unsigned ring = length(t) + UI_NAME_GAP;
+			p %= ring;
+			for (; i < 7u; i++) {
+				unsigned k = (p + i) % ring;
+				w[i] = k < length(t) ? t[k] : ' ';
+			}
+#else
 			if (p > length(t) - 7u)
 				p = length(t) - 7u;
 			for (; i < 7u; i++)
 				w[i] = t[p + i];
+#endif
 			w[7] = 0;
 			if (!was_scroll)
 				ST7735S_FillRect(0, C_BIG_Y, LCD_WIDTH, 24, COLOR_BG);

@@ -25,6 +25,14 @@ enum { UI_TONE_NONE = 0, UI_TONE_CTCSS = 1, UI_TONE_DCS = 2 };
 #define UI_METER_BARS 7
 #define UI_MIC_SEGS   12   /* segments of the microphone meter on the bottom line while transmitting */
 
+/* Cannoli: NAME SCROLL as a carousel (Sal, 2026-12-30): a long name loops round, always moving left, with
+ * UI_NAME_GAP spaces between its end and its start again; name_pos counts 0 .. length + UI_NAME_GAP - 1.
+ * 0 = the first version (slides to the end, pauses, jumps back to the start). */
+#ifndef CANNOLI_NAME_CAROUSEL
+#define CANNOLI_NAME_CAROUSEL 1
+#endif
+#define UI_NAME_GAP   3
+
 typedef struct {
 	uint32_t freq;          /* receive frequency, 10 Hz units */
 	char     big[13];       /* shown instead of the frequency when set (channel name or number): large up to 9

@@ -5332,11 +5332,20 @@ static void name_scroll_tick(void)
 			s_npos = 0;
 		return;
 	}
+#if CANNOLI_NAME_CAROUSEL
+	/* Cannoli: carousel (Sal, 2026-12-30): round the name and UI_NAME_GAP spaces, always left; 1.5 s only at the start */
+	wait = s_npos == 0 ? 1500u : STEP_MS[s_name_scroll & 3u];
+#else
 	wait = s_npos == 0 || s_npos >= last ? 1500u : STEP_MS[s_name_scroll & 3u];
+#endif
 	if ((s_nms = (uint16_t)(s_nms + APP_TICK_MS)) < wait)
 		return;
 	s_nms = 0;
+#if CANNOLI_NAME_CAROUSEL
+	s_npos = s_npos + 1u >= s_nlen + (unsigned)UI_NAME_GAP ? 0 : (uint8_t)(s_npos + 1u);
+#else
 	s_npos = s_npos >= last ? 0 : (uint8_t)(s_npos + 1u);
+#endif
 }
 
 static uint32_t s_idle_sleep_ms;        /* how long nothing has happened (sleep_tick) */

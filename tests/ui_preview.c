@@ -660,10 +660,27 @@ int main(int argc, char **argv)
 				snprintf(path, sizeof path, "%s/cannoli_scroll_%u.ppm", dir, POS[i]);
 				dump(path);
 			}
+#if CANNOLI_NAME_CAROUSEL
+			{
+				/* Cannoli: carousel (Sal, 2026-12-30): "JOTA COMS 1" + 3 spaces is a ring of 14; through the wrap */
+				static const uint8_t CPOS[] = { 0, 5, 8, 11 };   /* "JOTA CO", "COMS 1 ", "S 1   J", "   JOTA" */
+				for (unsigned i = 0; i < sizeof CPOS; i++) {
+					n.side[0].name_pos = CPOS[i];
+					UI_MainDraw(&n, true);
+					snprintf(path, sizeof path, "%s/cannoli_carousel_%02u.ppm", dir, CPOS[i]);
+					dump(path);
+				}
+			}
+			n.side[0].name_pos = 0;
+			UI_MainDraw(&n, true);
+			for (unsigned p2 = 1; p2 <= 11u + UI_NAME_GAP; p2++) {   /* round the whole ring, back to 0 */
+				n.side[0].name_pos = (uint8_t)(p2 % (11u + UI_NAME_GAP));
+#else
 			n.side[0].name_pos = 0;
 			UI_MainDraw(&n, true);
 			for (unsigned p2 = 1; p2 <= 5; p2++) {     /* 5 is past the end: it shows the last 7 */
 				n.side[0].name_pos = (uint8_t)(p2 % 6);
+#endif
 				drawn = 0;
 				UI_MainDraw(&n, false);
 				px += drawn; steps++;
