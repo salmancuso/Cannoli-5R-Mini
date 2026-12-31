@@ -286,6 +286,11 @@ static uint8_t s_name_scroll = 2;        /* Cannoli: SYSTEM > NAME SCROLL, OFF /
 static uint8_t s_npos, s_nlen;           /* Cannoli: the name's first character shown, and its length */
 static uint16_t s_nms;                   /* Cannoli: ms on this step */
 static char    s_nname[13];              /* Cannoli: the name being scrolled (a new one starts from 0) */
+#if CANNOLI_NAME_BROWSE
+#define NAME_BROWSE_MS 2000u             /* Cannoli: NAME BROWSE (Sal, 2026-12-30): on one channel this long, the name goes big */
+static uint16_t s_nbrowse;               /* Cannoli: ms left showing the whole name small (0 = settled) */
+static uint16_t s_nch;                   /* Cannoli: the channel shown last time (a change starts browsing) */
+#endif
 static char    s_tone_heard[8];               /* Cannoli: the tone heard now ("100.0", "D023N"), "" = none (tone_watch_tick) */
 static bool    s_tone_heard_match;
 /* Cannoli: a built-in list on the active side (app/lists.h, docs/BUILT-IN-LISTS.md): 0 none, else the list + 1, and its
@@ -1024,9 +1029,22 @@ static void main_view(UiMain_t *v)
 			s_npos = 0;
 			s_nms = 0;
 		}
+#if CANNOLI_NAME_BROWSE
+		/* Cannoli: NAME BROWSE: a new channel (UP/DOWN, typed, bank, list step, scan step) shows its whole name
+		 * small until NAME_BROWSE_MS pass on it; a scan that is moving keeps browsing, one stopped on a signal settles */
+		if (u->ch != s_nch || (SCAN_Active() && !SCAN_Holding())) {
+			s_nch = u->ch;
+			s_nbrowse = NAME_BROWSE_MS;
+			s_npos = 0;
+			s_nms = 0;
+		}
+#endif
 		s_nlen = (uint8_t)strlen_text(u->name);
 		u->name_scroll = s_name_scroll != 0 && v->single;
 		u->name_pos = s_npos;
+#if CANNOLI_NAME_BROWSE
+		u->name_browse = u->name_scroll && s_nbrowse != 0;
+#endif
 	}
 	v->scan = SCAN_Active() || SCAN_Holding();
 	v->scan_hold = SCAN_Holding();
@@ -5327,6 +5345,14 @@ static void name_scroll_tick(void)
 	unsigned last = s_nlen > 7u ? s_nlen - 7u : 0u;
 	uint16_t wait;
 
+#if CANNOLI_NAME_BROWSE
+	if (s_nbrowse) {                     /* Cannoli: NAME BROWSE: the whole name small; settled, the carousel starts at 0 */
+		s_nbrowse = s_nbrowse > APP_TICK_MS ? (uint16_t)(s_nbrowse - APP_TICK_MS) : 0u;
+		s_npos = 0;
+		s_nms = 0;
+		return;
+	}
+#endif
 	if (!s_name_scroll || !last || RADIO_State() == RADIO_TX || s_entry_len || s_asleep) {
 		if (!last)
 			s_npos = 0;

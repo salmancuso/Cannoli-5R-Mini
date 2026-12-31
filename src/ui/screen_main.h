@@ -33,6 +33,13 @@ enum { UI_TONE_NONE = 0, UI_TONE_CTCSS = 1, UI_TONE_DCS = 2 };
 #endif
 #define UI_NAME_GAP   3
 
+/* Cannoli: NAME BROWSE (Sal, 2026-12-30): while channels are changing (name_browse), or with NAME SCROLL off, a
+ * name over 7 characters shows whole at 2x: one line in the name row up to 10 characters, two lines (the bank row
+ * and the name row, split at a space) for 11-12. 0 = the name row only, cut at 10. */
+#ifndef CANNOLI_NAME_BROWSE
+#define CANNOLI_NAME_BROWSE 1
+#endif
+
 typedef struct {
 	uint32_t freq;          /* receive frequency, 10 Hz units */
 	char     big[13];       /* shown instead of the frequency when set (channel name or number): large up to 9
@@ -56,6 +63,7 @@ typedef struct {
 	char     name[13];      /* the channel's own name; "" = none (the single view then shows "CH 012") */
 	bool     name_scroll;   /* Cannoli: NAME SCROLL on: a name over 7 characters stays 3x and shows from name_pos */
 	uint8_t  name_pos;      /* Cannoli: its first character shown (the app moves it); 0 = from the start */
+	bool     name_browse;   /* Cannoli: NAME BROWSE: channels are changing, show the whole name small (no 3x, no scroll) */
 	uint16_t ch;            /* channel number, 1-based; 0 = VFO */
 	uint32_t offset;        /* repeater offset, 10 Hz units (0 with no shift) */
 	uint8_t  tone_mode;     /* UI_TMODE_*: which kind of tone, for the single view's labels */

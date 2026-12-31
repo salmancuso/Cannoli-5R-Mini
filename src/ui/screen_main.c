@@ -838,6 +838,30 @@ static void c_status_text(const UiSide_t *s, const UiSide_t *o, bool force)
 	}
 }
 
+#if CANNOLI_NAME_BROWSE
+/* Cannoli: NAME BROWSE (Sal, 2026-12-30): the whole name on two 2x lines, the bank row and the name row: a channel
+ * name of 11-12 characters while browsing, or always with NAME SCROLL off */
+static bool c_two_line(const UiSide_t *s, bool typing)
+{
+	return !typing && s->ch != 0 && s->name[0] && (s->name_browse || !s->name_scroll) && length(s->name) > 10u;
+}
+
+/* how many characters line 1 takes, and where line 2 starts: at the last space that leaves both lines 10 or fewer,
+ * else a plain cut at 10 */
+static unsigned c_split(const char *t, unsigned *next)
+{
+	unsigned n = length(t), lo = n > 11u ? n - 11u : 1u, i = n - 1u < 10u ? n - 1u : 10u;
+
+	for (; i >= lo && i > 0u; i--)
+		if (t[i] == ' ') {
+			*next = i + 1u;
+			return i;
+		}
+	*next = 10u;
+	return 10u;
+}
+#endif
+
 static void draw_cannoli(const UiMain_t *v, bool full)
 {
 	const UiSide_t *s = &v->side[v->active], *o = &s_shown.side[s_shown.active];
@@ -875,8 +899,25 @@ static void draw_cannoli(const UiMain_t *v, bool full)
 	}
 
 	/* bank line */
-	if (full || vfo != (o->ch == 0) || !same_text(s->bank, o->bank) || !same_text(s->label, o->label)) {
+#if CANNOLI_NAME_BROWSE
+	bool two = c_two_line(s, typing), was_two = !full && c_two_line(o, s_shown.entry[0] != 0);
+	unsigned two_next = 0;
+#else
+	bool two = false, was_two = false;
+#endif
+	if (full || vfo != (o->ch == 0) || !same_text(s->bank, o->bank) || !same_text(s->label, o->label)
+	    || two != was_two || (two && !same_text(s->name, o->name))) {   /* Cannoli: NAME BROWSE */
 		ST7735S_FillRect(0, C_BANK_Y, LCD_WIDTH, 16, COLOR_BG);
+#if CANNOLI_NAME_BROWSE
+		if (two) {                       /* the name's first line takes the bank's place while browsing */
+			char l[11];
+			unsigned k = c_split(s->name, &two_next), i = 0;
+			for (; i < k && i < 10u; i++)
+				l[i] = s->name[i];
+			l[i] = 0;
+			c_text(l, 2, C_BANK_Y, COLOR_TEXT, COLOR_BG, 2);
+		} else
+#endif
 		if (vfo)
 			c_text(s->label[0] ? s->label : "VFO", 2, C_BANK_Y, COLOR_INFO, COLOR_BG, 2);
 		else
@@ -887,7 +928,8 @@ static void draw_cannoli(const UiMain_t *v, bool full)
 	uint16_t fc = freq_color(s, true);
 	if (full || typing != (s_shown.entry[0] != 0) || differ(v->entry, s_shown.entry) || vfo != (o->ch == 0)
 	    || !same_text(s->name, o->name) || s->ch != o->ch || (vfo && (s->freq != o->freq || s->state != o->state))
-	    || s->name_scroll != o->name_scroll || s->name_pos != o->name_pos) {   /* Cannoli: NAME SCROLL */
+	    || s->name_scroll != o->name_scroll || s->name_pos != o->name_pos   /* Cannoli: NAME SCROLL */
+	    || s->name_browse != o->name_browse || two != was_two) {          /* Cannoli: NAME BROWSE */
 		const char *t;
 		uint16_t col = COLOR_TEXT;
 		if (typing) {
@@ -916,9 +958,9 @@ static void draw_cannoli(const UiMain_t *v, bool full)
 		/* Cannoli: NAME SCROLL (Sal, 2026-12-30): a channel's name over 7 characters stays 3x, 7 characters of it from
 		 * name_pos (the app steps it). Seven 3x cells fill the line from x 2 with their background, so a step needs no
 		 * clearing first, and the line does not flicker. */
-		bool scroll = !typing && !vfo && s->name[0] && s->name_scroll && length(t) > 7u;
+		bool scroll = !typing && !vfo && s->name[0] && s->name_scroll && !s->name_browse && length(t) > 7u;
 		bool was_scroll = !full && !(s_shown.entry[0] != 0) && o->ch != 0 && o->name[0] && o->name_scroll
-		                  && length(o->name) > 7u && same_text(s->name, o->name);
+		                  && !o->name_browse && length(o->name) > 7u && same_text(s->name, o->name);
 		if (scroll) {
 			char w[8];
 			unsigned p = s->name_pos, i = 0;
@@ -942,6 +984,13 @@ static void draw_cannoli(const UiMain_t *v, bool full)
 			UI_PrintString(w, 2, C_BIG_Y, col, COLOR_BG, 3);
 		} else {
 			ST7735S_FillRect(0, C_BIG_Y, LCD_WIDTH, 24, COLOR_BG);
+#if CANNOLI_NAME_BROWSE
+			if (two) {                   /* NAME BROWSE: the second line under the first (in the bank row) */
+				if (!two_next)
+					(void)c_split(t, &two_next);
+				c_text(t + two_next, 2, (uint8_t)(C_BIG_Y + 4), col, COLOR_BG, 2);
+			} else
+#endif
 			if (length(t) <= 7u)
 				c_text(t, 2, C_BIG_Y, col, COLOR_BG, 3);
 			else

@@ -695,6 +695,48 @@ int main(int argc, char **argv)
 			UI_MainDraw(&n, true);
 			if (memcmp(part, fb, sizeof fb)) { printf("cannoli: name scroll off differs from a full draw\n"); bad++; }
 			printf("cannoli name scroll: %u pixels a step (%u steps)\n", steps ? px / steps : 0, steps);
+#if CANNOLI_NAME_BROWSE
+			{
+				/* Cannoli: NAME BROWSE (Sal, 2026-12-30): while channels change, the whole name small (two 2x
+				 * lines for 11-12 characters, in the bank row and the name row); settled, 3x and the carousel.
+				 * Previews, then a browse -> settle -> scroll -> browse sequence, each partial draw == a full draw. */
+				static const struct { const char *name; uint16_t ch; bool browse; bool scroll; uint8_t pos; const char *file; } B[] = {
+					{ "JOTA COMS 1",  71, true,  true,  0, "cannoli_browse_jota" },
+					{ "JOTA COMS 1",  71, false, true,  0, "cannoli_browse_settled" },
+					{ "JOTA COMS 1",  71, false, true,  1, NULL },
+					{ "2M SIMPLEX",   72, true,  true,  0, "cannoli_browse_10" },
+					{ "NOAA 1",       73, true,  true,  0, "cannoli_browse_short" },
+					{ "BAY AREA RPT", 74, true,  true,  0, "cannoli_browse_12" },
+					{ "BAYAREARPTRS", 75, true,  true,  0, "cannoli_browse_nospace" },
+					{ "BAYAREARPTRS", 75, false, true,  0, NULL },
+					{ "JOTA COMS 1",  71, false, false, 0, "cannoli_browse_off" },   /* NAME SCROLL OFF: always whole */
+					{ "2M SIMPLEX",   72, false, false, 0, NULL },
+				};
+				unsigned bpx = 0;
+				n.side[0].name_scroll = true; n.side[0].name_browse = false; n.side[0].name_pos = 0;
+				UI_MainDraw(&n, true);
+				for (unsigned i = 0; i < sizeof B / sizeof B[0]; i++) {
+					strcpy(n.side[0].name, B[i].name);
+					n.side[0].ch = B[i].ch;
+					n.side[0].name_browse = B[i].browse;
+					n.side[0].name_scroll = B[i].scroll;
+					n.side[0].name_pos = B[i].pos;
+					drawn = 0;
+					UI_MainDraw(&n, false);
+					bpx += drawn;
+					memcpy(part, fb, sizeof fb);
+					UI_MainDraw(&n, true);
+					if (memcmp(part, fb, sizeof fb)) { printf("cannoli: name browse step %u (%s) differs from a full draw\n", i, B[i].name); bad++; }
+					if (B[i].file) {
+						snprintf(path, sizeof path, "%s/%s.ppm", dir, B[i].file);
+						dump(path);
+					}
+				}
+				n.side[0].name_browse = false; n.side[0].name_scroll = true;
+				strcpy(n.side[0].name, "JOTA COMS 1"); n.side[0].ch = 71;
+				printf("cannoli name browse: %u pixels over %u partial draws\n", bpx, (unsigned)(sizeof B / sizeof B[0]));
+			}
+#endif
 		}
 		{
 			/* Cannoli: VFO mode with the stacked meters: simplex idle, a repeater (SHIFT +) receiving, transmitting */
