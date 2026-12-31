@@ -65,7 +65,7 @@ static UiRds_t  s_r;
 
 static void draw(bool full);
 
-#define CANNOLI_FM_RAW 1                 /* Cannoli: a test (Sal, 2026-12-30): the library's raw level on screen */
+#define CANNOLI_FM_RAW 0                 /* Cannoli: 1 = the library's raw level on screen (the 2026-12-30 test) */
 static int s_raw;                        /* Cannoli: FMRX_Rssi as read, for that test */
 
 
@@ -473,7 +473,10 @@ static void level(void)
 {
 	int r = FMRX_Rssi();
 	s_raw = r;
-	s_f.level = (uint8_t)(r <= 0 ? 0 : r >= 60 ? 100 : r * 100 / 60);
+	/* Cannoli: the library's level is negative here, nearer 0 when stronger (Sal's radio, 2026-12-30: 106.5 strong
+	 * -14, 102.1 weak -38, hiss -50 to -40), so -46 is an empty bar and -10 a full one. Was 0-60, which left every
+	 * reading at 0. bcast.c BCAST_Bars uses the same scale. */
+	s_f.level = (uint8_t)(r <= -46 ? 0 : r >= -10 ? 100 : (r + 46) * 100 / 36);
 	s_f.stereo = FMRX_Stereo();
 }
 

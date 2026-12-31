@@ -71,9 +71,10 @@ void BCAST_Tick(void)
 
 int8_t BCAST_Bars(uint8_t max)
 {
-	int r = s_on ? FMRX_Rssi() : 0;      /* the library's level, about 0-60 (the FM app's scale) */
+	int r = s_on ? FMRX_Rssi() : -100;   /* Cannoli: the library's level, -46 (hiss) to -10 (strong) on this radio,
+	                                      * as fmradio.c (Sal, 2026-12-30); was 0-60, which read 0 for every station */
 
-	return (int8_t)(r <= 0 ? 0 : r >= 60 ? max : r * max / 60);
+	return (int8_t)(r <= -46 ? 0 : r >= -10 ? max : (r + 46) * max / 36);
 }
 
 const char *BCAST_Name(void)
