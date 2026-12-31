@@ -65,6 +65,10 @@ static UiRds_t  s_r;
 
 static void draw(bool full);
 
+#define CANNOLI_FM_RAW 1                 /* Cannoli: a test (Sal, 2026-12-30): the library's raw level on screen */
+static int s_raw;                        /* Cannoli: FMRX_Rssi as read, for that test */
+
+
 static char *put_hex(char *p, uint32_t v, int digits)
 {
 	for (int i = digits - 1; i >= 0; i--) {
@@ -283,8 +287,16 @@ static void draw(bool full)
 {
 	if (s_rds_view)
 		rds_page(full);
-	else
+	else {
 		UI_FmDraw(&s_f, full);
+		if (CANNOLI_FM_RAW) {            /* Cannoli: "RAW 23" right of VOL, to learn the level's real range */
+			char b[12] = "RAW ", *p = APPS_PutInt(b + 4, s_raw);
+			while (p < b + 10)
+				*p++ = ' ';
+			*p = 0;
+			UI_PrintString(b, 64, 60, COLOR_WARN, COLOR_BG, 1);
+		}
+	}
 }
 
 static void tune(uint32_t khz)
@@ -460,6 +472,7 @@ static void tx_on(bool on)
 static void level(void)
 {
 	int r = FMRX_Rssi();
+	s_raw = r;
 	s_f.level = (uint8_t)(r <= 0 ? 0 : r >= 60 ? 100 : r * 100 / 60);
 	s_f.stereo = FMRX_Stereo();
 }

@@ -65,7 +65,8 @@ override ENABLE_APP_FINDHUB := 0
 # not the APPS list.
 ENABLE_APP_SYSINFO  ?= 1
 # WEATHER: the NOAA / Canadian weather radio channels, receive only (src/app/weather.c).
-ENABLE_APP_WEATHER  ?= 1
+# Cannoli: off (Sal, 2026-12-30): the built-in WEATHER list in the bank picker does its job. 1 brings the app back.
+ENABLE_APP_WEATHER  ?= 0
 # HEARD: the last receptions, with how long and how long ago (src/app/heard.c).
 ENABLE_APP_HEARD    ?= 1
 # FM broadcast radio, 64-108 MHz through the speaker (src/app/fmradio.c, src/platform/jl_sdk/fmrx.c). Needs JieLi's

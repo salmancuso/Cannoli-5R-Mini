@@ -8,6 +8,9 @@
 /* Where the parts of the panel are. ui/screen_menu.h has the layout itself.
  * The screen is not cleared before it is drawn, so between them these parts have to cover every row of the panel.
  * tests/ui_preview.c checks that. */
+#ifndef CANNOLI_MENU_RANGES
+#define CANNOLI_MENU_RANGES 0              /* Cannoli: no "1-14" at the right of the first page; the value says "14 ITEMS" */
+#endif
 #if CANNOLI_BIG_MENU
 /* Cannoli: rows of 16 pixels with no gaps (y 13-92), the text 2x one pixel down; one blank line, the rule at 94 */
 #define MENU_ROW_Y(r)  (15 + 16 * (r))     /* the y of row r's text, so its background starts at y - 2 as upstream's */
@@ -119,7 +122,7 @@ void UI_MenuDraw(const UiMenu_t *m, bool full)
 				cut[i] = 0;
 				/* the 2x cell is 16 pixels with its background: exactly the row, from its top (y - 2) */
 				UI_PrintString(cut, 4, (uint8_t)(y - 2), !sel && m->hidden[r] ? COLOR_WARN : COLOR_TEXT, bg, 2);
-				if (rw && 4u + 12u * i + 6u + 6u * rw <= 125u)
+				if (CANNOLI_MENU_RANGES && rw && 4u + 12u * i + 6u + 6u * rw <= 125u)   /* off (Sal, 2026-12-30) */
 					UI_PrintString(m->right[r], (uint8_t)(125 - 6 * rw), (uint8_t)(y + 3),
 					               sel ? COLOR_TEXT : COLOR_DIM, bg, 1);
 				continue;
