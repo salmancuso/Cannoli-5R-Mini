@@ -432,6 +432,7 @@ static void draw_mic(int8_t lit, uint8_t x0)
 #define C_MID_Y    92u                   /* Cannoli: the meters stacked (Sal, 2026-12-28); were two rows at 96, 112 */
 #define C_RULE_Y   109u
 #define C_TONE_Y   112u
+#define C_INFO_Y   84u                   /* Cannoli: with the meter off, the row under the 3x frequency (CH, + H) */
 
 static bool s_cannoli_shown;            /* the last full draw was the Cannoli single view */
 
@@ -921,8 +922,10 @@ static void draw_cannoli(const UiMain_t *v, bool full)
 	/* the frequency under the name (memory mode), then + or - for a repeater (nothing for simplex) and the power
 	 * letter, H in yellow or L in blue (Cannoli, Sal 2026-12-28). In VFO mode the frequency is the big line, full at
 	 * 3x, so the sign and the letter sit at the right of this line instead. Broadcast FM and receive-only channels: no letter. */
+	bool meter_off = v->sig_style == UI_SIG_OFF;   /* Cannoli: DISPLAY, no meter: the frequency 3x, CH and + H under it */
 	if (full || vfo != (o->ch == 0) || s->shift != o->shift || s->high_power != o->high_power || s->wfm != o->wfm
-	    || s->rx_only != o->rx_only || s->am != o->am || differ(s->mode, o->mode) || (!vfo && (s->freq != o->freq || s->state != o->state))) {
+	    || s->rx_only != o->rx_only || s->am != o->am || differ(s->mode, o->mode) || (!vfo && (s->freq != o->freq || s->state != o->state))
+	    || (meter_off && (s->ch != o->ch || s->builtin != o->builtin))) {
 		/* Cannoli (2026-12-29): a mode other than FM (AM, USB, WFM, an app's) takes the letter's place: the chip
 		 * transmits FM only, so such a channel has no power to show; receive-only channels show nothing */
 		char md[5];
@@ -930,8 +933,26 @@ static void draw_cannoli(const UiMain_t *v, bool full)
 		               : s->rx_only ? "" : s->high_power ? "H" : "L";
 		uint16_t pc = s->wfm || s->mode[0] || s->am ? COLOR_INFO : s->high_power ? COLOR_WARN : COLOR_INFO;
 		unsigned pl = length(pw), n = (s->shift ? 1u : 0u) + (pl ? 1u : 0u), x, gap = 6u;
-		ST7735S_FillRect(0, C_FREQ_Y, LCD_WIDTH, 16, COLOR_BG);
-		if (!vfo) {
+		uint8_t sy = C_FREQ_Y;               /* the row the sign and the letter go on */
+		if (meter_off && !vfo) {             /* Cannoli: the frequency 3x (2x if it is 8 digits), then the info row */
+			const char *f = c_freq(b, tx && s->shift ? (s->shift > 0 ? s->freq + s->offset : s->freq - s->offset) : s->freq);
+			ST7735S_FillRect(0, C_FREQ_Y, LCD_WIDTH, 27, COLOR_BG);
+			if (length(f) <= 7u)
+				c_text(f, 2, (uint8_t)(C_FREQ_Y + 2u), fc, COLOR_BG, 3);
+			else
+				c_text(f, 2, (uint8_t)(C_FREQ_Y + 6u), fc, COLOR_BG, 2);
+			ST7735S_FillRect(0, C_INFO_Y, LCD_WIDTH, 16, COLOR_BG);
+			if (!s->builtin && s->ch && v->bottom_mode != UI_BOTTOM_CH) {
+				UI_PrintString("CH", 2, C_INFO_Y, COLOR_DIM, COLOR_BG, 2);
+				UI_PrintString(UI_FormatDec(c, s->ch, 3), 32, C_INFO_Y, COLOR_TEXT, COLOR_BG, 2);
+			}
+			sy = C_INFO_Y;
+			x = n ? LCD_WIDTH - 2u - (s->shift ? 12u : 0u) - 12u * pl - gap * (n - 1u) : LCD_WIDTH;
+		} else
+			ST7735S_FillRect(0, C_FREQ_Y, LCD_WIDTH, 16, COLOR_BG);
+		if (meter_off && !vfo)
+			;                                /* placed above */
+		else if (!vfo) {
 			/* while transmitting, the frequency really sent on: the repeater shift applied */
 			c_text(c_freq(b, tx && s->shift ? (s->shift > 0 ? s->freq + s->offset : s->freq - s->offset) : s->freq),
 			       2, C_FREQ_Y, fc, COLOR_BG, 2);
@@ -945,11 +966,11 @@ static void draw_cannoli(const UiMain_t *v, bool full)
 		} else                               /* right-aligned */
 			x = n ? LCD_WIDTH - 2u - (s->shift ? 12u : 0u) - 12u * pl - gap * (n - 1u) : LCD_WIDTH;
 		if (n && s->shift) {
-			UI_PrintString(s->shift > 0 ? "+" : "-", (uint8_t)x, C_FREQ_Y, COLOR_INFO, COLOR_BG, 2);
+			UI_PrintString(s->shift > 0 ? "+" : "-", (uint8_t)x, sy, COLOR_INFO, COLOR_BG, 2);
 			x += 12u + gap;
 		}
 		if (n && pl)
-			UI_PrintString(pw, (uint8_t)x, C_FREQ_Y, pc, COLOR_BG, 2);
+			UI_PrintString(pw, (uint8_t)x, sy, pc, COLOR_BG, 2);
 	}
 
 	/* the signal, always (Sal, 2026-12-29: the meter stays when the signal goes): the SIG bar here, or the needle
@@ -960,7 +981,9 @@ static void draw_cannoli(const UiMain_t *v, bool full)
 	(void)was_rx;
 	if (was_gauge && !gauge)
 		ST7735S_FillRect(0, (uint8_t)(C_TAGS_Y + 18u), LCD_WIDTH, 1, COLOR_BG);   /* the one line no row clears */
-	if (gauge) {
+	if (meter_off)
+		;                                    /* Cannoli: DISPLAY, no meter (the 3x frequency and the info row instead) */
+	else if (gauge) {
 		if (!was_gauge || s->sig != o->sig || s->sig_peak != o->sig_peak)
 			c_gauge(s, o, !was_gauge);
 	} else if (full || was_gauge || s->sig != o->sig || s->sig_peak != o->sig_peak)
@@ -968,7 +991,7 @@ static void draw_cannoli(const UiMain_t *v, bool full)
 
 	/* the panel (Cannoli, Sal 2026-12-28): the middle row (CH, or QUAL while receiving, or a notice), a rule, and
 	 * the tone row, which stays put so receiving never draws it again */
-	if (full)
+	if (full && v->bottom_mode != UI_BOTTOM_OFF)   /* Cannoli: no rule with the bottom row off */
 		ST7735S_FillRect(0, C_RULE_Y, LCD_WIDTH, 2, COLOR_BAR);
 	/* What each row holds, now and as last drawn (Cannoli, Sal 2026-12-29: QUAL never gives way while receiving; a
 	 * notice then takes the tone row for its few seconds). Middle: QUAL, a notice or CH; tone row: a notice or the
@@ -977,10 +1000,13 @@ static void draw_cannoli(const UiMain_t *v, bool full)
 	bool notice = v->bottom[0] != 0, noticed = s_shown.bottom[0] != 0;
 	bool qual = rx && s->quality > 0 && !gauge, was_qual = !full && was_rx && o->quality > 0 && !was_gauge;
 	bool note_changed = differ(v->bottom, s_shown.bottom) || v->bottom_color != s_shown.bottom_color;
-	int mid = gauge ? R_GAUGE : qual ? R_QUAL : notice ? R_NOTE : R_ROW;
-	int low = (gauge || qual) && notice ? R_NOTE : s->note[0] ? R_CNOTE : s->heard[0] ? R_HEARD : R_ROW;   /* a note wins */
-	int was_mid = full ? R_NONE : was_gauge ? R_GAUGE : was_qual ? R_QUAL : noticed ? R_NOTE : R_ROW;
-	int was_low = full ? R_NONE : (was_gauge || was_qual) && noticed ? R_NOTE : o->note[0] ? R_CNOTE
+	/* Cannoli: the middle row is the bar style's only (the gauge covers it; with the meter off the info row has its
+	 * place), so with the gauge or no meter a notice goes to the bottom row */
+	bool has_mid = v->sig_style == UI_SIG_BAR;
+	int mid = gauge ? R_GAUGE : !has_mid ? R_NONE : qual ? R_QUAL : notice ? R_NOTE : R_ROW;
+	int low = (!has_mid || qual) && notice ? R_NOTE : s->note[0] ? R_CNOTE : s->heard[0] ? R_HEARD : R_ROW;   /* a note wins */
+	int was_mid = full ? R_NONE : was_gauge ? R_GAUGE : !has_mid ? R_NONE : was_qual ? R_QUAL : noticed ? R_NOTE : R_ROW;
+	int was_low = full ? R_NONE : (!has_mid || was_qual) && noticed ? R_NOTE : o->note[0] ? R_CNOTE
 	              : o->heard[0] ? R_HEARD : R_ROW;
 
 	if (low == R_NOTE) {
@@ -995,16 +1021,23 @@ static void draw_cannoli(const UiMain_t *v, bool full)
 		if (was_low != R_HEARD || differ(s->heard, o->heard) || s->heard_match != o->heard_match)
 			c_heard(s);
 	} else if (was_low != R_ROW || s->tone_mode != o->tone_mode || differ(s->tone_tx, o->tone_tx)
-	           || differ(s->tone_rx, o->tone_rx)) {
-		if (s->tone_mode == UI_TMODE_SPLIT)   /* different tones each way: just the word */
+	           || differ(s->tone_rx, o->tone_rx) || s->ch != o->ch || s->builtin != o->builtin || vfo != (o->ch == 0)) {
+		if (v->bottom_mode == UI_BOTTOM_OFF)  /* Cannoli: DISPLAY, the bottom row off */
+			ST7735S_FillRect(0, C_TONE_Y, LCD_WIDTH, 16, COLOR_BG);
+		else if (v->bottom_mode == UI_BOTTOM_CH) {   /* Cannoli: the channel number there, large */
+			if (vfo || s->builtin)
+				ST7735S_FillRect(0, C_TONE_Y, LCD_WIDTH, 16, COLOR_BG);
+			else
+				c_row(C_TONE_Y, "CH", UI_FormatDec(c, s->ch, 3));
+		} else if (s->tone_mode == UI_TMODE_SPLIT)   /* different tones each way: just the word */
 			c_row(C_TONE_Y, "TONE", "SPLIT");
 		else {
 			const char *l = c_tone(c, s);
 			c_row(C_TONE_Y, l, c);
 		}
 	}
-	if (mid == R_GAUGE)
-		;                                    /* the gauge has the row (drawn above) */
+	if (mid == R_GAUGE || mid == R_NONE)
+		;                                    /* the gauge has the row (drawn above), or there is none (meter off) */
 	else if (mid == R_QUAL) {
 		if (was_mid != R_QUAL || s->quality != o->quality || s->noise_dbg != o->noise_dbg)
 			c_quality(s, was_mid != R_QUAL, o->quality);
@@ -1012,7 +1045,7 @@ static void draw_cannoli(const UiMain_t *v, bool full)
 		if (was_mid != R_NOTE || note_changed)
 			c_notice(C_MID_Y, v->bottom, v->bottom_color);
 	} else if (was_mid != R_ROW || vfo != (o->ch == 0) || s->ch != o->ch || s->builtin != o->builtin) {
-		if (vfo || s->builtin)
+		if (vfo || s->builtin || v->bottom_mode == UI_BOTTOM_CH)   /* Cannoli: CH not twice */
 			ST7735S_FillRect(0, C_MID_Y, LCD_WIDTH, 16, COLOR_BG);
 		else
 			c_row(C_MID_Y, "CH", UI_FormatDec(c, s->ch, 3));
@@ -1025,7 +1058,8 @@ void UI_MainDraw(const UiMain_t *v, bool full)
 	/* Cannoli: the single view is drawn large (draw_cannoli), scanning too (Sal, 2026-12-29: was upstream's panel) */
 	bool cannoli = v->single;
 	if (cannoli) {
-		if (!s_cannoli_shown || v->active != s_shown.active)   /* transmitting no longer redraws it all */
+		if (!s_cannoli_shown || v->active != s_shown.active || v->sig_style != s_shown.sig_style
+		    || v->bottom_mode != s_shown.bottom_mode)   /* transmitting no longer redraws it all; a new layout does */
 			full = true;
 		if (full)
 			ST7735S_FillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BG);

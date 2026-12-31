@@ -280,7 +280,8 @@ static bool     s_one;                   /* WATCH MODE SINGLE VFO: the main scre
 /* Cannoli: the single view is on screen (as main_view sets v->single); A/B is the bank key there (D1) */
 static bool cannoli_single(void) { return s_one && !gStock.raw[SET_DUAL_WATCH]; }
 static uint8_t s_sig_style = UI_SIG_NEEDLE;   /* Cannoli: SYSTEM > SIG METER, the needle or the bar; MODE_REC 29-30 */
-static uint8_t s_dtmf_show;              /* Cannoli: SYSTEM > DTMF SHOW, off: DTMF heard is decoded but not shown; MODE_REC 29 bit 1 */
+static uint8_t s_dtmf_show;              /* Cannoli: SYSTEM > DTMF SHOW, off: DTMF heard is decoded but not shown; MODE_REC 29 bit 2 */
+static uint8_t s_bottom;                 /* Cannoli: SYSTEM > BOTTOM ROW, UI_BOTTOM_TONE / CH / OFF; MODE_REC 29 bits 3-4 */
 static char    s_tone_heard[8];               /* Cannoli: the tone heard now ("100.0", "D023N"), "" = none (tone_watch_tick) */
 static bool    s_tone_heard_match;
 /* Cannoli: a built-in list on the active side (app/lists.h, docs/BUILT-IN-LISTS.md): 0 none, else the list + 1, and its
@@ -396,8 +397,19 @@ static void mode_load(void)
 		EXTFLASH_Read(MODE_REC + 27u, v, sizeof v);
 		s_skip_time = v[1] == 'T' && v[0] <= 3u ? v[0] : 0u;
 		EXTFLASH_Read(MODE_REC + 29u, v, sizeof v);   /* Cannoli: SIG METER, the needle until one is saved */
-		s_sig_style = v[1] == 'G' && v[0] <= 3u ? (uint8_t)(v[0] & 1u) : (uint8_t)UI_SIG_NEEDLE;
-		s_dtmf_show = v[1] == 'G' && v[0] <= 3u ? (uint8_t)(v[0] >> 1 & 1u) : 0u;   /* off until turned on */
+		/* Cannoli: 'H' (2026-12-30): SIG METER bits 0-1 (0-2), DTMF SHOW bit 2, BOTTOM ROW bits 3-4 (0-2); 'G' (the
+		 * builds before): SIG METER bit 0, DTMF SHOW bit 1; nothing saved: the needle, DTMF off, the tone */
+		s_sig_style = UI_SIG_NEEDLE;
+		s_dtmf_show = 0;
+		s_bottom = UI_BOTTOM_TONE;
+		if (v[1] == 'H' && (v[0] & 3u) <= UI_SIG_OFF && (v[0] >> 3 & 3u) <= UI_BOTTOM_OFF && v[0] < 32u) {
+			s_sig_style = (uint8_t)(v[0] & 3u);
+			s_dtmf_show = (uint8_t)(v[0] >> 2 & 1u);
+			s_bottom = (uint8_t)(v[0] >> 3 & 3u);
+		} else if (v[1] == 'G' && v[0] <= 3u) {
+			s_sig_style = (uint8_t)(v[0] & 1u);
+			s_dtmf_show = (uint8_t)(v[0] >> 1 & 1u);
+		}
 	}
 	{
 		uint8_t z[3];
@@ -982,6 +994,7 @@ static void main_view(UiMain_t *v)
 	v->dual_watch = s_dw_runs;           /* gone while it is paused (Sean, 2026-11-28) */
 	v->single = s_one && !gStock.raw[SET_DUAL_WATCH];
 	v->sig_style = s_sig_style;          /* Cannoli: SIG METER */
+	v->bottom_mode = s_bottom;           /* Cannoli: BOTTOM ROW */
 	v->scan = SCAN_Active() || SCAN_Holding();
 	v->scan_hold = SCAN_Holding();
 	scan_progress(v);
@@ -1138,7 +1151,8 @@ static const char *const L_WATCH[] = { "SINGLE VFO", "SINGLE WATCH", "DUAL WATCH
 static const char *const L_SKIP_TIME[] = { "SESSION", "5 MIN", "10 MIN", "15 MIN" };
 static const char *const L_BACKLIGHT[] = { "ALWAYS", "5S", "10S", "15S", "20S" };
 static const char *const L_BRIGHT[] = { "100%", "50%", "25%", "10%" };
-static const char *const L_SIGSTYLE[] = { "BAR", "NEEDLE" };   /* Cannoli: as UI_SIG_BAR, UI_SIG_NEEDLE */
+static const char *const L_SIGSTYLE[] = { "BAR", "NEEDLE", "OFF" };   /* Cannoli: as UI_SIG_BAR, _NEEDLE, _OFF */
+static const char *const L_BOTTOM[] = { "TONE", "CH", "OFF" };          /* Cannoli: as UI_BOTTOM_TONE, _CH, _OFF */
 static const char *const L_PTTID[] = { "OFF", "BOT", "EOT", "BOTH" };
 static const char *const L_DISP[] = { "NAME", "FREQ", "NUMBER" };
 static const char *const L_SIDETONE[] = { "OFF", "KEYS", "ID", "BOTH" };
@@ -1222,8 +1236,9 @@ static const SetItem_t SET_ITEMS[] = {
 	CHOICES("AWAKE LED",  &s_awake_led,       2, L_ONOFF),           /* row 33: the green LED blinks every 5 s while the radio is awake */
 	CHOICES("SKIP TIME",  &s_skip_time,       4, L_SKIP_TIME),       /* row 34: applies to newly skipped entries */
 	CHOICES("BRIGHTNESS", &gBacklightLevel,   BACKLIGHT_LEVELS, L_BRIGHT),  /* row 35 */
-	CHOICES("SIG METER",  &s_sig_style,       2, L_SIGSTYLE),        /* row 36, Cannoli: the single view's signal */
+	CHOICES("SIG METER",  &s_sig_style,       3, L_SIGSTYLE),        /* row 36, Cannoli: the single view's signal (OFF: 3x frequency) */
 	CHOICES("DTMF SHOW",  &s_dtmf_show,       2, L_ONOFF),           /* row 37, Cannoli: DTMF heard on the screen */
+	CHOICES("BOTTOM ROW", &s_bottom,          3, L_BOTTOM),          /* row 38, Cannoli: the single view's bottom row */
 };
 #undef NUMBER
 #undef BUTTON
@@ -1268,7 +1283,7 @@ static const uint8_t SEC_CH[] = { M_FREQ, M_CHNAME, M_RXTONE, M_TXTONE, M_SHIFT,
                                   M_STEP, M_SQL, M_SCANADD, M_CHSAVE, M_CHDEL };
 static const uint8_t SEC_SCAN[] = { M_AB, M_MEM, M_DW, M_SCAN, M_SCANMODE, M_TSCAN, M_TSCANSAVE, M_ZONE, SI(34) };
 static const uint8_t SEC_TX[] = { SI(2), SI(3), SI(4), SI(5), SI(6), SI(7), SI(8), SI(9), SI(10), SI(11), SI(12), SI(32) };
-static const uint8_t SEC_SYS[] = { M_VOL, SI(31), SI(1), SI(0), SI(35), SI(15), SI(16), SI(36), SI(37) /* Cannoli */, M_BATT, M_BSAVE, M_SLEEP, SI(30), SI(33), M_SLEEPNOW, SI(13), M_LOCKPTT, SI(28),
+static const uint8_t SEC_SYS[] = { M_VOL, SI(31), SI(1), SI(0), SI(35), SI(15), SI(16), SI(36), SI(38), SI(37) /* Cannoli */, M_BATT, M_BSAVE, M_SLEEP, SI(30), SI(33), M_SLEEPNOW, SI(13), M_LOCKPTT, SI(28),
                                    SI(14), M_NAME, M_BTNMAP, M_TASKS, M_HOME,
 #if KEYTEST_ENABLE
                                    M_KEYTEST,
@@ -1409,8 +1424,8 @@ static void mode_save(void)
 	r[26] = 'V';
 	r[27] = s_skip_time;
 	r[28] = 'T';
-	r[29] = (uint8_t)(s_sig_style | s_dtmf_show << 1);   /* Cannoli: SIG METER, DTMF SHOW */
-	r[30] = 'G';
+	r[29] = (uint8_t)(s_sig_style | s_dtmf_show << 2 | s_bottom << 3);   /* Cannoli: SIG METER, DTMF SHOW, BOTTOM ROW */
+	r[30] = 'H';                         /* Cannoli: the 2026-12-30 packing ('G' before) */
 	EXTFLASH_Read(MODE_REC, was, sizeof was);
 	for (unsigned i = 0; i < sizeof was; i++)
 		same = same && was[i] == r[i];

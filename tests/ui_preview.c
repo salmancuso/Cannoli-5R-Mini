@@ -578,6 +578,64 @@ int main(int argc, char **argv)
 			}
 		}
 		{
+			/* Cannoli: DISPLAY layouts (Sal, 2026-12-30): SIG METER needle / bar / off and BOTTOM ROW tone / CH / off;
+			 * with the meter off the frequency is 3x with CH and + H under it. Then partial draws in the meter-off layout. */
+			static uint16_t part[LCD_HEIGHT][LCD_WIDTH];
+			static const struct { const char *file; uint8_t style, bottom, state, vfo; } D[] = {
+				{ "cannoli_disp_needle_tone", UI_SIG_NEEDLE, UI_BOTTOM_TONE, UI_STATE_RX, 0 },
+				{ "cannoli_disp_bar_tone", UI_SIG_BAR, UI_BOTTOM_TONE, UI_STATE_RX, 0 },
+				{ "cannoli_disp_off_tone", UI_SIG_OFF, UI_BOTTOM_TONE, UI_STATE_IDLE, 0 },
+				{ "cannoli_disp_off_ch", UI_SIG_OFF, UI_BOTTOM_CH, UI_STATE_RX, 0 },
+				{ "cannoli_disp_off_off", UI_SIG_OFF, UI_BOTTOM_OFF, UI_STATE_IDLE, 0 },
+				{ "cannoli_disp_needle_ch", UI_SIG_NEEDLE, UI_BOTTOM_CH, UI_STATE_IDLE, 0 },
+				{ "cannoli_disp_bar_off", UI_SIG_BAR, UI_BOTTOM_OFF, UI_STATE_IDLE, 0 },
+				{ "cannoli_disp_vfo_off", UI_SIG_OFF, UI_BOTTOM_TONE, UI_STATE_IDLE, 1 },
+				{ "cannoli_disp_vfo_needle", UI_SIG_NEEDLE, UI_BOTTOM_TONE, UI_STATE_RX, 1 },
+				{ "cannoli_disp_vfo_bar", UI_SIG_BAR, UI_BOTTOM_TONE, UI_STATE_RX, 1 },
+			};
+			UiMain_t base;
+			unsigned px = 0;
+			memset(&base, 0, sizeof base);
+			side(&base.side[0], 14739000u, "", UI_TONE_CTCSS, "151.4");
+			strcpy(base.side[0].name, "W6PIY");
+			strcpy(base.side[0].bank, "LOCAL RPT");
+			strcpy(base.side[0].tone_tx, "151.4");
+			base.side[0].tone_mode = UI_TMODE_TONE;
+			base.side[0].ch = 5; base.side[0].shift = 1; base.side[0].offset = 60000u;
+			base.side[0].high_power = true; base.side[0].squelch = 2;
+			base.single = true; base.battery = 3; base.bottom_color = COLOR_DIM;
+			for (unsigned i = 0; i < sizeof D / sizeof D[0]; i++) {
+				UiMain_t m = base;
+				m.sig_style = D[i].style; m.bottom_mode = D[i].bottom;
+				m.side[0].state = D[i].state;
+				if (D[i].state == UI_STATE_RX) { m.side[0].sig = 60; m.side[0].sig_peak = 66; }
+				if (D[i].vfo) { m.side[0].ch = 0; m.side[0].name[0] = 0; m.side[0].bank[0] = 0; m.side[0].freq = 14710500u; }
+				UI_MainDraw(&m, true);
+				snprintf(path, sizeof path, "%s/%s.ppm", dir, D[i].file);
+				dump(path);
+			}
+			{
+				UiMain_t seq[6];
+				for (unsigned i = 0; i < 6; i++) { seq[i] = base; seq[i].sig_style = UI_SIG_OFF; seq[i].bottom_mode = UI_BOTTOM_TONE; }
+				seq[1].side[0].state = UI_STATE_RX; seq[1].side[0].sig = 40;
+				strcpy(seq[2].bottom, "DTMF 1");
+				seq[2].side[0].state = UI_STATE_RX;
+				seq[3].side[0].state = UI_STATE_TX;
+				seq[4].side[0].ch = 6; strcpy(seq[4].side[0].name, "2M CALL"); seq[4].side[0].shift = 0; seq[4].side[0].freq = 14652000u;
+				seq[5].bottom_mode = UI_BOTTOM_CH;   /* a new layout: drawn whole */
+				UI_MainDraw(&seq[0], true);
+				for (unsigned i = 1; i < 6; i++) {
+					drawn = 0;
+					UI_MainDraw(&seq[i], false);
+					px += drawn;
+					memcpy(part, fb, sizeof fb);
+					UI_MainDraw(&seq[i], true);
+					if (memcmp(part, fb, sizeof fb)) { printf("cannoli: display layout step %u differs from a full draw\n", i); bad++; }
+				}
+				printf("cannoli display layouts: %u pixels over 5 partial draws\n", px);
+			}
+		}
+		{
 			/* Cannoli: VFO mode with the stacked meters: simplex idle, a repeater (SHIFT +) receiving, transmitting */
 			static const struct { const char *file; uint32_t freq; int8_t shift; uint8_t state; uint8_t sig, peak, q; } V[] = {
 				{ "cannoli_vfo_simplex", 14652000u, 0, UI_STATE_IDLE, 0, 0, 0 },
