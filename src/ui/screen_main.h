@@ -46,6 +46,8 @@ typedef struct {
 	/* Cannoli: what the single view (docs/mockups/screen-guide-v2.pdf, pages 1-4) needs as well */
 	char     bank[13];      /* the bank (zone) the channel is shown in; "" = none */
 	char     name[13];      /* the channel's own name; "" = none (the single view then shows "CH 012") */
+	bool     name_scroll;   /* Cannoli: NAME SCROLL on: a name over 7 characters stays 3x and shows from name_pos */
+	uint8_t  name_pos;      /* Cannoli: its first character shown (the app moves it); 0 = from the start */
 	uint16_t ch;            /* channel number, 1-based; 0 = VFO */
 	uint32_t offset;        /* repeater offset, 10 Hz units (0 with no shift) */
 	uint8_t  tone_mode;     /* UI_TMODE_*: which kind of tone, for the single view's labels */

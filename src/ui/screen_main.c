@@ -886,7 +886,8 @@ static void draw_cannoli(const UiMain_t *v, bool full)
 	/* the big line: typed digits, the frequency (VFO) or the name */
 	uint16_t fc = freq_color(s, true);
 	if (full || typing != (s_shown.entry[0] != 0) || differ(v->entry, s_shown.entry) || vfo != (o->ch == 0)
-	    || !same_text(s->name, o->name) || s->ch != o->ch || (vfo && (s->freq != o->freq || s->state != o->state))) {
+	    || !same_text(s->name, o->name) || s->ch != o->ch || (vfo && (s->freq != o->freq || s->state != o->state))
+	    || s->name_scroll != o->name_scroll || s->name_pos != o->name_pos) {   /* Cannoli: NAME SCROLL */
 		const char *t;
 		uint16_t col = COLOR_TEXT;
 		if (typing) {
@@ -912,11 +913,30 @@ static void draw_cannoli(const UiMain_t *v, bool full)
 			*p = 0;
 			t = b;
 		}
-		ST7735S_FillRect(0, C_BIG_Y, LCD_WIDTH, 24, COLOR_BG);
-		if (length(t) <= 7u)
-			c_text(t, 2, C_BIG_Y, col, COLOR_BG, 3);
-		else
-			c_text(t, 2, (uint8_t)(C_BIG_Y + 4), col, COLOR_BG, 2);   /* the first 10 characters, until NAME SCROLL */
+		/* Cannoli: NAME SCROLL (Sal, 2026-12-30): a channel's name over 7 characters stays 3x, 7 characters of it from
+		 * name_pos (the app steps it). Seven 3x cells fill the line from x 2 with their background, so a step needs no
+		 * clearing first, and the line does not flicker. */
+		bool scroll = !typing && !vfo && s->name[0] && s->name_scroll && length(t) > 7u;
+		bool was_scroll = !full && !(s_shown.entry[0] != 0) && o->ch != 0 && o->name[0] && o->name_scroll
+		                  && length(o->name) > 7u && same_text(s->name, o->name);
+		if (scroll) {
+			char w[8];
+			unsigned p = s->name_pos, i = 0;
+			if (p > length(t) - 7u)
+				p = length(t) - 7u;
+			for (; i < 7u; i++)
+				w[i] = t[p + i];
+			w[7] = 0;
+			if (!was_scroll)
+				ST7735S_FillRect(0, C_BIG_Y, LCD_WIDTH, 24, COLOR_BG);
+			UI_PrintString(w, 2, C_BIG_Y, col, COLOR_BG, 3);
+		} else {
+			ST7735S_FillRect(0, C_BIG_Y, LCD_WIDTH, 24, COLOR_BG);
+			if (length(t) <= 7u)
+				c_text(t, 2, C_BIG_Y, col, COLOR_BG, 3);
+			else
+				c_text(t, 2, (uint8_t)(C_BIG_Y + 4), col, COLOR_BG, 2);   /* NAME SCROLL off: the first 10, 2x */
+		}
 	}
 
 	/* the frequency under the name (memory mode), then + or - for a repeater (nothing for simplex) and the power

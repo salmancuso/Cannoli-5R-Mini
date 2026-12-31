@@ -61,7 +61,7 @@ static void save_soon(void) { }
 static void note(const char *s, uint16_t color) { (void)color; snprintf(message, sizeof message, "%s", s); }
 /* Cannoli: mode_save / mode_load keep SIG METER and DTMF SHOW in MODE_REC 29-30 */
 #include "ui/screen_main.h"
-static uint8_t s_sig_style = UI_SIG_NEEDLE, s_dtmf_show, s_bottom;   /* Cannoli: MODE_REC 29-30 */
+static uint8_t s_sig_style = UI_SIG_NEEDLE, s_dtmf_show, s_bottom, s_name_scroll = 2;   /* Cannoli: MODE_REC 29-30 */
 static bool in_list(void) { return false; }   /* Cannoli: no built-in list here (skip_this asks) */
 #include "app_scanskip.inc"
 

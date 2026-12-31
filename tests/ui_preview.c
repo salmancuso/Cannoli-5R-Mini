@@ -636,6 +636,50 @@ int main(int argc, char **argv)
 			}
 		}
 		{
+			/* Cannoli: NAME SCROLL (Sal, 2026-12-30): "JOTA COMS 1" off (2x, cut at 10) and on (3x, from name_pos);
+			 * then the steps drawn partly, each the same as a full draw, and what a step costs */
+			static uint16_t part[LCD_HEIGHT][LCD_WIDTH];
+			static const uint8_t POS[] = { 0, 2, 4 };
+			UiMain_t n;
+			unsigned px = 0, steps = 0;
+			memset(&n, 0, sizeof n);
+			side(&n.side[0], 14647500u, "", UI_TONE_CTCSS, "123.0");
+			strcpy(n.side[0].name, "JOTA COMS 1");
+			strcpy(n.side[0].bank, "JOTA");
+			strcpy(n.side[0].tone_tx, "123.0"); strcpy(n.side[0].tone_rx, "123.0");
+			n.side[0].tone_mode = UI_TMODE_TSQ;
+			n.side[0].ch = 71; n.side[0].high_power = true; n.side[0].squelch = 2;
+			n.single = true; n.battery = 3; n.bottom_color = COLOR_DIM; n.sig_style = UI_SIG_NEEDLE;
+			UI_MainDraw(&n, true);
+			snprintf(path, sizeof path, "%s/cannoli_scroll_off.ppm", dir);
+			dump(path);
+			n.side[0].name_scroll = true;
+			for (unsigned i = 0; i < sizeof POS; i++) {
+				n.side[0].name_pos = POS[i];
+				UI_MainDraw(&n, true);
+				snprintf(path, sizeof path, "%s/cannoli_scroll_%u.ppm", dir, POS[i]);
+				dump(path);
+			}
+			n.side[0].name_pos = 0;
+			UI_MainDraw(&n, true);
+			for (unsigned p2 = 1; p2 <= 5; p2++) {     /* 5 is past the end: it shows the last 7 */
+				n.side[0].name_pos = (uint8_t)(p2 % 6);
+				drawn = 0;
+				UI_MainDraw(&n, false);
+				px += drawn; steps++;
+				memcpy(part, fb, sizeof fb);
+				UI_MainDraw(&n, true);
+				if (memcmp(part, fb, sizeof fb)) { printf("cannoli: name scroll step %u differs from a full draw\n", p2); bad++; }
+			}
+			n.side[0].name_scroll = false;          /* turned off: back to 2x */
+			drawn = 0;
+			UI_MainDraw(&n, false);
+			memcpy(part, fb, sizeof fb);
+			UI_MainDraw(&n, true);
+			if (memcmp(part, fb, sizeof fb)) { printf("cannoli: name scroll off differs from a full draw\n"); bad++; }
+			printf("cannoli name scroll: %u pixels a step (%u steps)\n", steps ? px / steps : 0, steps);
+		}
+		{
 			/* Cannoli: VFO mode with the stacked meters: simplex idle, a repeater (SHIFT +) receiving, transmitting */
 			static const struct { const char *file; uint32_t freq; int8_t shift; uint8_t state; uint8_t sig, peak, q; } V[] = {
 				{ "cannoli_vfo_simplex", 14652000u, 0, UI_STATE_IDLE, 0, 0, 0 },

@@ -282,6 +282,10 @@ static bool cannoli_single(void) { return s_one && !gStock.raw[SET_DUAL_WATCH]; 
 static uint8_t s_sig_style = UI_SIG_NEEDLE;   /* Cannoli: SYSTEM > SIG METER, the needle or the bar; MODE_REC 29-30 */
 static uint8_t s_dtmf_show;              /* Cannoli: SYSTEM > DTMF SHOW, off: DTMF heard is decoded but not shown; MODE_REC 29 bit 2 */
 static uint8_t s_bottom;                 /* Cannoli: SYSTEM > BOTTOM ROW, UI_BOTTOM_TONE / CH / OFF; MODE_REC 29 bits 3-4 */
+static uint8_t s_name_scroll = 2;        /* Cannoli: SYSTEM > NAME SCROLL, OFF / SLOW / MEDIUM / FAST; MODE_REC 29 bits 5-6 */
+static uint8_t s_npos, s_nlen;           /* Cannoli: the name's first character shown, and its length */
+static uint16_t s_nms;                   /* Cannoli: ms on this step */
+static char    s_nname[13];              /* Cannoli: the name being scrolled (a new one starts from 0) */
 static char    s_tone_heard[8];               /* Cannoli: the tone heard now ("100.0", "D023N"), "" = none (tone_watch_tick) */
 static bool    s_tone_heard_match;
 /* Cannoli: a built-in list on the active side (app/lists.h, docs/BUILT-IN-LISTS.md): 0 none, else the list + 1, and its
@@ -402,10 +406,12 @@ static void mode_load(void)
 		s_sig_style = UI_SIG_NEEDLE;
 		s_dtmf_show = 0;
 		s_bottom = UI_BOTTOM_TONE;
-		if (v[1] == 'H' && (v[0] & 3u) <= UI_SIG_OFF && (v[0] >> 3 & 3u) <= UI_BOTTOM_OFF && v[0] < 32u) {
+		s_name_scroll = 2;               /* MEDIUM */
+		if (v[1] == 'H' && (v[0] & 3u) <= UI_SIG_OFF && (v[0] >> 3 & 3u) <= UI_BOTTOM_OFF && v[0] < 128u) {
 			s_sig_style = (uint8_t)(v[0] & 3u);
 			s_dtmf_show = (uint8_t)(v[0] >> 2 & 1u);
 			s_bottom = (uint8_t)(v[0] >> 3 & 3u);
+			s_name_scroll = (uint8_t)(((v[0] >> 5 & 3u) + 2u) & 3u);   /* kept as + 2, so 0 (the builds before) = MEDIUM */
 		} else if (v[1] == 'G' && v[0] <= 3u) {
 			s_sig_style = (uint8_t)(v[0] & 1u);
 			s_dtmf_show = (uint8_t)(v[0] >> 1 & 1u);
@@ -614,6 +620,22 @@ static int8_t meter_bars(void)
 	if (!RADIO_Carrier())
 		return 0;
 	return (int8_t)(n < 0 ? 0 : n > UI_METER_BARS ? UI_METER_BARS : n);
+}
+
+/* Cannoli: two small text helpers (the firmware has no C library) */
+static bool differ_text(const char *a, const char *b)
+{
+	while (*a && *a == *b)
+		a++, b++;
+	return *a != *b;
+}
+
+static unsigned strlen_text(const char *t)
+{
+	unsigned n = 0;
+	while (t[n])
+		n++;
+	return n;
 }
 
 static void copy_text(char *d, const char *s, unsigned n)
@@ -995,6 +1017,17 @@ static void main_view(UiMain_t *v)
 	v->single = s_one && !gStock.raw[SET_DUAL_WATCH];
 	v->sig_style = s_sig_style;          /* Cannoli: SIG METER */
 	v->bottom_mode = s_bottom;           /* Cannoli: BOTTOM ROW */
+	{                                    /* Cannoli: NAME SCROLL: a new name starts from its first character */
+		UiSide_t *u = &v->side[s_active];
+		if (differ_text(u->name, s_nname)) {
+			copy_text(s_nname, u->name, sizeof s_nname);
+			s_npos = 0;
+			s_nms = 0;
+		}
+		s_nlen = (uint8_t)strlen_text(u->name);
+		u->name_scroll = s_name_scroll != 0 && v->single;
+		u->name_pos = s_npos;
+	}
 	v->scan = SCAN_Active() || SCAN_Holding();
 	v->scan_hold = SCAN_Holding();
 	scan_progress(v);
@@ -1153,6 +1186,7 @@ static const char *const L_BACKLIGHT[] = { "ALWAYS", "5S", "10S", "15S", "20S" }
 static const char *const L_BRIGHT[] = { "100%", "50%", "25%", "10%" };
 static const char *const L_SIGSTYLE[] = { "BAR", "NEEDLE", "OFF" };   /* Cannoli: as UI_SIG_BAR, _NEEDLE, _OFF */
 static const char *const L_BOTTOM[] = { "TONE", "CH", "OFF" };          /* Cannoli: as UI_BOTTOM_TONE, _CH, _OFF */
+static const char *const L_SCROLL[] = { "OFF", "SLOW", "MEDIUM", "FAST" };   /* Cannoli: NAME SCROLL */
 static const char *const L_PTTID[] = { "OFF", "BOT", "EOT", "BOTH" };
 static const char *const L_DISP[] = { "NAME", "FREQ", "NUMBER" };
 static const char *const L_SIDETONE[] = { "OFF", "KEYS", "ID", "BOTH" };
@@ -1239,6 +1273,8 @@ static const SetItem_t SET_ITEMS[] = {
 	CHOICES("SIG METER",  &s_sig_style,       3, L_SIGSTYLE),        /* row 36, Cannoli: the single view's signal (OFF: 3x frequency) */
 	CHOICES("DTMF SHOW",  &s_dtmf_show,       2, L_ONOFF),           /* row 37, Cannoli: DTMF heard on the screen */
 	CHOICES("BOTTOM ROW", &s_bottom,          3, L_BOTTOM),          /* row 38, Cannoli: the single view's bottom row */
+	CHOICES("LONG NAMES", &s_name_scroll,     4, L_SCROLL),          /* row 39, Cannoli: NAME SCROLL, long names 3x, moving
+	                                      * ("NAME SCROLL" is 11 characters, one too many for the large menu) */
 };
 #undef NUMBER
 #undef BUTTON
@@ -1283,7 +1319,7 @@ static const uint8_t SEC_CH[] = { M_FREQ, M_CHNAME, M_RXTONE, M_TXTONE, M_SHIFT,
                                   M_STEP, M_SQL, M_SCANADD, M_CHSAVE, M_CHDEL };
 static const uint8_t SEC_SCAN[] = { M_AB, M_MEM, M_DW, M_SCAN, M_SCANMODE, M_TSCAN, M_TSCANSAVE, M_ZONE, SI(34) };
 static const uint8_t SEC_TX[] = { SI(2), SI(3), SI(4), SI(5), SI(6), SI(7), SI(8), SI(9), SI(10), SI(11), SI(12), SI(32) };
-static const uint8_t SEC_SYS[] = { M_VOL, SI(31), SI(1), SI(0), SI(35), SI(15), SI(16), SI(36), SI(38), SI(37) /* Cannoli */, M_BATT, M_BSAVE, M_SLEEP, SI(30), SI(33), M_SLEEPNOW, SI(13), M_LOCKPTT, SI(28),
+static const uint8_t SEC_SYS[] = { M_VOL, SI(31), SI(1), SI(0), SI(35), SI(15), SI(16), SI(36), SI(38), SI(39), SI(37) /* Cannoli */, M_BATT, M_BSAVE, M_SLEEP, SI(30), SI(33), M_SLEEPNOW, SI(13), M_LOCKPTT, SI(28),
                                    SI(14), M_NAME, M_BTNMAP, M_TASKS, M_HOME,
 #if KEYTEST_ENABLE
                                    M_KEYTEST,
@@ -1424,7 +1460,8 @@ static void mode_save(void)
 	r[26] = 'V';
 	r[27] = s_skip_time;
 	r[28] = 'T';
-	r[29] = (uint8_t)(s_sig_style | s_dtmf_show << 2 | s_bottom << 3);   /* Cannoli: SIG METER, DTMF SHOW, BOTTOM ROW */
+	r[29] = (uint8_t)(s_sig_style | s_dtmf_show << 2 | s_bottom << 3 | ((s_name_scroll + 2u) & 3u) << 5);   /* Cannoli: SIG METER,
+	                                      * DTMF SHOW, BOTTOM ROW, NAME SCROLL (+ 2: MEDIUM is 0) */
 	r[30] = 'H';                         /* Cannoli: the 2026-12-30 packing ('G' before) */
 	EXTFLASH_Read(MODE_REC, was, sizeof was);
 	for (unsigned i = 0; i < sizeof was; i++)
@@ -5280,6 +5317,28 @@ void APP_ContactPoll(void)
 }
 #endif
 static bool     s_asleep;
+
+/* Cannoli: NAME SCROLL (Sal, 2026-12-30): a name over 7 characters moves one character a step (SLOW 700 ms, MEDIUM
+ * 450, FAST 250), 1.5 s at the start and at the end, then from the start again. Held while transmitting, typing or
+ * asleep; main_view starts a new name from 0. */
+static void name_scroll_tick(void)
+{
+	static const uint16_t STEP_MS[4] = { 0, 700, 450, 250 };
+	unsigned last = s_nlen > 7u ? s_nlen - 7u : 0u;
+	uint16_t wait;
+
+	if (!s_name_scroll || !last || RADIO_State() == RADIO_TX || s_entry_len || s_asleep) {
+		if (!last)
+			s_npos = 0;
+		return;
+	}
+	wait = s_npos == 0 || s_npos >= last ? 1500u : STEP_MS[s_name_scroll & 3u];
+	if ((s_nms = (uint16_t)(s_nms + APP_TICK_MS)) < wait)
+		return;
+	s_nms = 0;
+	s_npos = s_npos >= last ? 0 : (uint8_t)(s_npos + 1u);
+}
+
 static uint32_t s_idle_sleep_ms;        /* how long nothing has happened (sleep_tick) */
 static uint16_t s_blink_ms;
 static uint16_t s_phase_ms;             /* time in this off or listen phase */
@@ -6255,6 +6314,7 @@ void APP_Tick(void)
 	RF_Tick();                           /* the app RF deadline, and the core taking the radio (app/rf.c) */
 	tscan_tick();
 	tone_watch_tick();                   /* Cannoli */
+	name_scroll_tick();                  /* Cannoli */
 	if (s_entry_len && !s_mr && s_entry_len >= (s_entry_dot ? s_entry_dot : 3) + 3 && gAppsUptimeMs - s_entry_t >= 1500u)
 		entry_finish();                  /* "146520" and a pause, as before; more decimals keep it open */
 	heard_tick();
